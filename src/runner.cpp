@@ -1,0 +1,280 @@
+// Benchmark runs and their report, as torch-piazzi's
+// src/piazzi/benchmark/_runner.py and _cli.py (commit 235c2c0).
+
+#include "piazzibench/runner.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <exception>
+#include <functional>
+#include <iterator>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "piazzibench/benchmark.hpp"
+#include "piazzibench/solver.hpp"
+#include "piazzibench/version.hpp"
+
+namespace piazzibench {
+
+namespace {
+
+// Ceres' MGH example: every tolerance at 1e-18, 1000 iterations.
+constexpr double mgh_tolerance = 1e-18;
+constexpr int mgh_budget = 1000;
+// torch-piazzi's MGH budget for its scalar minimisers (MGH_SCALAR_BUDGET).
+constexpr int mgh_line_search_budget = 5000;
+
+bool is_line_search(std::string_view solver) {
+  return solver == "ceres.lbfgs" || solver == "ceres.bfgs" ||
+         solver == "ceres.ncg";
+}
+
+// Whether `text` matches `pattern`, where '*' matches any run of
+// characters.
+bool glob(std::string_view pattern, std::string_view text) {
+  const auto star = pattern.find('*');
+  if (star == std::string_view::npos) {
+    return pattern == text;
+  }
+  const std::string_view head = pattern.substr(0, star);
+  if (!text.starts_with(head)) {
+    return false;
+  }
+  const std::string_view rest = pattern.substr(star + 1);
+  for (std::size_t skip = head.size(); skip <= text.size(); ++skip) {
+    if (glob(rest, text.substr(skip))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+nlohmann::json settings_json(const SolverOptions& options) {
+  return {
+      {"max_iterations", options.max_iterations},
+      {"function_tolerance", options.function_tolerance},
+      {"parameter_tolerance", options.parameter_tolerance},
+      {"gradient_tolerance", options.gradient_tolerance},
+  };
+}
+
+bool all_finite(const std::vector<double>& x) {
+  return std::ranges::all_of(x, [](double v) { return std::isfinite(v); });
+}
+
+}  // namespace
+
+void to_json(nlohmann::json& json, const BenchmarkRun& run) {
+  const SolveReport& report = run.report;
+  json = {
+      {"problem", run.problem},
+      {"canonical_name", report.problem},
+      {"solver", run.solver},
+      {"start", run.start},
+      {"settings", settings_json(run.options)},
+      {"status", run.status},
+      {"message", run.message},
+      {"initial_objective", report.initial_cost},
+      {"objective", report.final_cost},
+      {"digits", run.digits},
+      {"solved", run.solved},
+      {"converged", report.converged},
+      {"iter", report.iterations},
+      {"n_fun", report.n_fun},
+      {"n_jac", report.n_jac},
+      {"elapsed_time", report.wall_time_s},
+      {"x0", report.x0},
+      {"x", report.x},
+  };
+}
+
+BenchmarkRun run_benchmark(std::string_view name,
+                           const BenchmarkProblem& problem, std::size_t start,
+                           std::string_view solver,
+                           const SolverOptions& options) {
+  BenchmarkRun run{
+      .problem = std::string(name),
+      .solver = std::string(solver),
+      .start = start,
+      .options = options,
+  };
+  const std::vector<double>& x0 = problem.starts.at(start);
+  run.report.problem = problem.name();
+  run.report.solver = solver;
+  run.report.x0 = x0;
+  if (problem.problem->has_bounds() && !supports_bounds(solver)) {
+    run.status = "unsupported";
+    run.message = "solver does not support bounds";
+    return run;
+  }
+  try {
+    run.report = solve(*problem.problem, solver, options, x0);
+  } catch (const std::exception& error) {
+    run.status = "exception";
+    run.message = error.what();
+    return run;
+  }
+  run.message = run.report.message;
+  const auto& cost = run.report.final_cost;
+  const bool finite =
+      cost && std::isfinite(*cost) && all_finite(run.report.x);
+  if (finite && problem.optimal_cost) {
+    const double digits = problem.log_relative_error(*cost);
+    if (std::isfinite(digits)) {
+      run.digits = digits;
+      run.solved = digits >= solved_digits;
+    }
+  }
+  if (cost && !finite) {
+    run.status = "non_finite";
+  } else if (run.report.converged) {
+    run.status = "converged";  // what the solver reports, not checked here
+  } else if (cost && run.report.iterations >= options.max_iterations) {
+    run.status = "max_iter";
+  } else {
+    run.status = "unknown";
+  }
+  return run;
+}
+
+SolverOptions mgh_settings(std::string_view solver) {
+  if (solver.starts_with("ceres.")) {
+    return {
+        .max_iterations =
+            is_line_search(solver) ? mgh_line_search_budget : mgh_budget,
+        .function_tolerance = mgh_tolerance,
+        .parameter_tolerance = mgh_tolerance,
+        .gradient_tolerance = mgh_tolerance,
+    };
+  }
+  return {.max_iterations = mgh_budget};
+}
+
+std::vector<std::string> match(const std::vector<std::string>& names,
+                               const std::vector<std::string>& patterns) {
+  std::vector<std::string> matched;
+  for (const auto& name : names) {
+    if (std::ranges::any_of(patterns, [&name](const std::string& pattern) {
+          return glob(pattern, name);
+        })) {
+      matched.push_back(name);
+    }
+  }
+  return matched;
+}
+
+nlohmann::json run_benchmarks(
+    const BenchmarkSelection& selection, const nlohmann::json& metadata,
+    const std::function<void(const nlohmann::json&)>& checkpoint) {
+  if (selection.max_iterations && *selection.max_iterations <= 0) {
+    throw std::invalid_argument("the budget must be positive");
+  }
+  // Every name a problem can be asked for, canonical names first, then
+  // aliases, each followed by its own aliases.
+  std::vector<std::string> names;
+  for (const auto& listing : list_problems()) {
+    names.push_back(listing.name);
+    std::ranges::copy(listing.aliases, std::back_inserter(names));
+  }
+  const auto unmatched = [](const std::vector<std::string>& candidates,
+                            const std::vector<std::string>& patterns,
+                            std::string_view what) {
+    for (const auto& pattern : patterns) {
+      if (match(candidates, {pattern}).empty()) {
+        throw std::invalid_argument("no " + std::string(what) + " matches '" +
+                                    pattern + "'");
+      }
+    }
+  };
+  unmatched(names, selection.problems, "problem");
+  const std::vector<std::string> available = available_solvers();
+  unmatched(available, selection.solvers, "solver");
+  // In the order the patterns ask for them, not the registry's.
+  std::vector<std::string> problems;
+  for (const auto& pattern : selection.problems) {
+    for (auto& name : match(names, {pattern})) {
+      if (std::ranges::find(problems, name) == problems.end()) {
+        problems.push_back(std::move(name));
+      }
+    }
+  }
+  const std::vector<std::string> solvers =
+      selection.solvers.empty() ? available
+                                : match(available, selection.solvers);
+
+  nlohmann::json run = metadata;
+  run["piazzibench"] = {{"version", version}};
+  run["software"] = solver_versions();
+  run["mgh_settings"] = selection.mgh_settings;
+  run["max_iterations"] = selection.max_iterations;
+  nlohmann::json report = {
+      {"schema_version", report_schema_version},
+      {"run", std::move(run)},
+      {"problems", nlohmann::json::array()},
+      {"runs", nlohmann::json::array()},
+      {"failures", nlohmann::json::array()},
+  };
+  std::set<std::string> seen;  // canonical names: a problem runs once
+  for (const auto& name : problems) {
+    const BenchmarkProblem problem = get_problem(name);
+    if (!seen.insert(problem.name()).second) {
+      continue;
+    }
+    std::vector<std::size_t> starts = selection.starts;
+    if (starts.empty()) {  // the first three, x0, 10 x0 and 100 x0 for MGH
+      const std::size_t first = std::min<std::size_t>(3, problem.starts.size());
+      for (std::size_t s = 0; s < first; ++s) {
+        starts.push_back(s);
+      }
+    }
+    if (const auto missing = std::ranges::find_if(
+            starts, [&](std::size_t s) { return s >= problem.starts.size(); });
+        missing != starts.end()) {
+      nlohmann::json failure;
+      failure["problem"] = name;
+      failure["message"] =
+          name + " has no start at index " + std::to_string(*missing);
+      report["failures"].push_back(std::move(failure));
+      if (checkpoint) {
+        checkpoint(report);
+      }
+      continue;
+    }
+    report["problems"].push_back({
+        {"name", name},
+        {"canonical_name", problem.name()},
+        {"title", problem.title},
+        {"parameters", problem.parameters},
+        {"nvar", problem.problem->n_parameters()},
+        {"m", problem.problem->n_residuals()},
+        {"has_bounds", problem.problem->has_bounds()},
+        {"optimal_cost", problem.optimal_cost},
+        {"reference", problem.reference},
+    });
+    for (const std::size_t start : starts) {
+      for (const auto& solver : solvers) {
+        SolverOptions options =
+            selection.mgh_settings ? mgh_settings(solver) : SolverOptions{};
+        if (selection.max_iterations) {
+          options.max_iterations = *selection.max_iterations;
+        }
+        report["runs"].push_back(
+            run_benchmark(name, problem, start, solver, options));
+      }
+    }
+    if (checkpoint) {
+      checkpoint(report);
+    }
+  }
+  return report;
+}
+
+}  // namespace piazzibench

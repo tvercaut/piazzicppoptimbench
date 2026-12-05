@@ -9,6 +9,38 @@ if(BUILD_TESTING)
   add_test(NAME cli.hello COMMAND piazzibench_cli hello --x0 -3)
   set_tests_properties(cli.hello PROPERTIES
     PASS_REGULAR_EXPRESSION "\"converged\": true")
+  add_test(NAME cli.list.solvers COMMAND piazzibench_cli list solvers)
+  set_tests_properties(cli.list.solvers PROPERTIES
+    PASS_REGULAR_EXPRESSION "ceres.lm\tbounds.*ceres.lbfgs\tno bounds")
+  add_test(NAME cli.list.problems
+           COMMAND piazzibench_cli list problems --family mgh)
+  set_tests_properties(cli.list.problems PROPERTIES
+    PASS_REGULAR_EXPRESSION "scipy.rosen\tmgh.pb1.*mgh.pb3:bounded.*mgh.pb35")
+  # Gay's bounded Powell and Brown badly scaled, from their three starts,
+  # with Ceres' MGH settings: LM solves all six.
+  add_test(NAME cli.run
+           COMMAND piazzibench_cli run -p mgh.pb4 -p mgh.pb3:bounded
+                   -s ceres.lm --mgh-settings
+                   -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run.json)
+  set_tests_properties(cli.run PROPERTIES
+    PASS_REGULAR_EXPRESSION "solved 6 of 6 runs")
+  # Ceres' nonlinear CG warns through glog at each restart, thousands of
+  # lines on the MGH problems: the adapter keeps glog quiet unless verbose.
+  # Only with glog: Ceres' miniglog (Conan's build has no glog target)
+  # fixes its level at compile time and cannot be quieted.
+  if(TARGET glog::glog)
+    add_test(NAME cli.run.quiet
+             COMMAND piazzibench_cli run -p mgh.* -s ceres.ncg --start 0
+                     --mgh-settings
+                     -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run_quiet.json)
+    set_tests_properties(cli.run.quiet PROPERTIES
+      PASS_REGULAR_EXPRESSION "solved [0-9]+ of 45 runs"
+      FAIL_REGULAR_EXPRESSION "Restarting non-linear conjugate gradients")
+  endif()
+  add_test(NAME cli.run.unknown_problem
+           COMMAND piazzibench_cli run -p nope.*
+                   -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run_nope.json)
+  set_tests_properties(cli.run.unknown_problem PROPERTIES WILL_FAIL TRUE)
   if(PIAZZIBENCH_HAS_IPOPT)
     add_test(NAME cli.hello.ipopt
              COMMAND piazzibench_cli hello --x0 -3 --solver ipopt.lbfgs)

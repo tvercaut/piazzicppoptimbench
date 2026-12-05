@@ -16,6 +16,7 @@
 
 #include "mgh_reference.hpp"  // NOLINT(build/include_subdir): generated
 #include "piazzibench/benchmark.hpp"
+#include "piazzibench/runner.hpp"
 #include "piazzibench/solver.hpp"
 
 namespace {
@@ -166,24 +167,23 @@ TEST_CASE("the known minimiser gives the minimum of the paper") {
 }
 
 TEST_CASE("Ceres reaches the minimum of the paper from x0") {
-  // End to end, with Ceres' default options: a typo in the minimum would
-  // show, as in torch-piazzi's test with its own solvers. Left out:
+  // End to end, with the settings of Ceres' MGH example (tolerances at
+  // 1e-18): a typo in the minimum would show, as in torch-piazzi's test
+  // with its own solvers. Left out:
   //   2: solvers stop at its other minimum (below);
-  //   11, 14, 18: Ceres stops early on its default tolerances (they reach 4
-  //     digits with those of Ceres' MGH example, 1e-18);
-  //   16, 23: Levenberg-Marquardt crawls and is still far after 2000
-  //     iterations, even with those tolerances;
+  //   16, 23: Levenberg-Marquardt crawls and is still far after 1000
+  //     iterations;
   //   26: from x0 it stops in a local minimum above 0 (see the next test,
   //     from 100 x0).
-  constexpr std::array left_out{2, 11, 14, 16, 18, 23, 26};
+  constexpr std::array left_out{2, 16, 23, 26};
   for (int k = 3; k <= 35; ++k) {
     if (std::ranges::find(left_out, k) != left_out.end()) {
       continue;
     }
     CAPTURE(k);
     const auto pb = get_problem(mgh(k));
-    const auto report = piazzibench::solve(*pb.problem, "ceres.lm",
-                                           {.max_iterations = 2000});
+    const auto report = piazzibench::solve(
+        *pb.problem, "ceres.lm", piazzibench::mgh_settings("ceres.lm"));
     REQUIRE(report.final_cost);
     CHECK(pb.log_relative_error(report.final_cost.value_or(1e300)) >= 4.0);
   }

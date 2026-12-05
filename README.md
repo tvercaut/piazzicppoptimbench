@@ -5,7 +5,7 @@
 
 Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org), [Ipopt](https://github.com/coin-or/Ipopt) and other optimisers, with the same problems, scoring and JSON run records.
 
-**Status:** early. The library has torch-piazzi's 35 Moré-Garbow-Hillstrom problems (`get_problem("mgh.pb12")`, with Gay's bounded variants); the `piazzibench` CLI runs a toy problem with Ceres or Ipopt, and benchmark runs are next (see the [roadmap](docs/roadmap.md)).
+**Status:** early. The library has torch-piazzi's 35 Moré-Garbow-Hillstrom problems (`get_problem("mgh.pb12")`, with Gay's bounded variants), and `piazzibench run` runs them with Ceres' trust-region and line-search methods or Ipopt and writes a JSON report in torch-piazzi's format. A stored baseline and the BAL problems are next (see the [roadmap](docs/roadmap.md)).
 
 ## Building
 
@@ -70,6 +70,16 @@ Conan downloads prebuilt binaries when Conan Center has them for your compiler, 
 ```
 
 minimises `0.5 * (10 - x)^2` with Ceres' Levenberg-Marquardt solver and prints a JSON run record (`-o report.json` writes it to a file, `-v` shows the solver's progress). `--solver ipopt.lbfgs` runs Ipopt instead, with a limited-memory Hessian approximation; `--help` lists the solvers in your build.
+
+To run the benchmark problems, and list them and the solvers:
+
+```bash
+./build/apps/piazzibench list problems --family mgh
+./build/apps/piazzibench list solvers
+./build/apps/piazzibench run -p 'mgh.*' -s 'ceres.*' --mgh-settings -o mgh.json
+```
+
+`run` takes problems and solvers by name or pattern (`-p` and `-s`, repeatable; every solver by default), runs each from its first three starts (`x0`, `10 x0` and `100 x0` for MGH; `--start` picks others) and writes a report with one row per run: the cost reached, its correct digits against the known optimum (4 count as solved, as in Ceres' MGH example), the evaluations by kind and why the run stopped. `--mgh-settings` uses the settings of Ceres' MGH example (tolerances at 1e-18, 1000 iterations, 5000 for the line searches); `--max-iter` overrides the budget. The run of `hello` above prints:
 
 ```json
 {

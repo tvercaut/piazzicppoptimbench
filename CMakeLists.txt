@@ -54,6 +54,7 @@ add_library(piazzibench
   src/counting_evaluator.cpp
   src/mgh.cpp
   src/problem.cpp
+  src/runner.cpp
   src/scipy.cpp
   src/solver.cpp
   src/toy_problem.cpp)
