@@ -22,11 +22,13 @@ Port `src/piazzi/benchmark/_mgh.py` of torch-piazzi: the 35 Moré-Garbow-Hillstr
 
 Done as `get_problem` / `list_problems` (`benchmark.hpp`), with `scipy.rosen` (problem 1, alias `mgh.pb1`). `detail::AutoDiffProblem` now takes its sizes at run time, with Jets of 8 derivatives seeded in passes, and each problem is an entry of a table (`src/mgh.cpp`) with its residuals as a template lambda. `tests/mgh_reference.hpp`, generated from torch-piazzi by `scripts/mgh_reference.py`, checks 90 variants: sizes, starts, bounds, optima, and |r|^2 and its gradient. `solve(problem, solver, options, x0)` runs from any of the starts. Left for step 3: Ceres' tolerances in `SolverOptions` (its MGH example sets them to 1e-18).
 
-## 3. Ceres runs and the benchmark CLI
+## 3. Ceres runs and the benchmark CLI (in progress)
 
 - Solver adapters for Ceres: trust-region Levenberg-Marquardt and dogleg (traditional and subspace), line-search methods (L-BFGS, BFGS, nonlinear CG), with and without bounds.
 - `piazzibench list` and `piazzibench run --problems mgh.* --solvers ceres.* --out report.json`.
 - A stored baseline and a regression test (fast part in the default `ctest`, the rest labelled `slow`), as `tests/test_mgh_benchmark.py` does in torch-piazzi.
+
+Done: `ceres.lm`, `ceres.dogleg`, `ceres.dogleg-subspace`, `ceres.lbfgs`, `ceres.bfgs` and `ceres.ncg`, with Ceres' tolerances in `SolverOptions` (Ipopt refuses them); `piazzibench list` and `piazzibench run`, with `--mgh-settings` for the settings of Ceres' MGH example, writing torch-piazzi's report format (`runner.hpp`). Next: the baseline and its regression test.
 
 ## 4. BAL
 

@@ -1,0 +1,103 @@
+#pragma once
+
+// Benchmark runs and their JSON report, as torch-piazzi's
+// src/piazzi/benchmark/_runner.py and _cli.py (commit 235c2c0): what
+// `piazzibench run` writes.
+
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "piazzibench/benchmark.hpp"
+#include "piazzibench/report.hpp"
+#include "piazzibench/solver.hpp"
+
+namespace piazzibench {
+
+// The version of the report's format (torch-piazzi's SCHEMA_VERSION).
+inline constexpr int report_schema_version = 1;
+
+// A run is solved when its final cost has this many correct digits, as
+// Ceres' MGH example and torch-piazzi count them.
+inline constexpr double solved_digits = 4.0;
+
+// One run: a solver on a problem from one of its starts, scored.
+struct BenchmarkRun {
+  std::string problem;  // the name asked for: "mgh.pb1", not "scipy.rosen"
+  std::string solver;
+  std::size_t start = 0;  // index into BenchmarkProblem::starts
+  SolverOptions options;
+  SolveReport report;  // empty when the run did not happen
+  // Why the run ended, as in torch-piazzi: "converged" (the solver says
+  // so), "max_iter" (out of iterations), "non_finite" (the final cost is
+  // not finite), "unknown" (anything else, such as a solver that returned
+  // no point), "unsupported" (the solver takes no bounds and the problem has
+  // some) or "exception" (the run threw; `message` says why).
+  std::string status;
+  std::string message;
+  // Correct digits of the final cost against the known optimum (see
+  // BenchmarkProblem::log_relative_error), when both are known and finite.
+  std::optional<double> digits;
+  bool solved = false;  // digits >= solved_digits
+};
+
+// The JSON row of a run in a report (torch-piazzi's names where it has
+// them: objective, iter, elapsed_time).
+void to_json(nlohmann::json& json, const BenchmarkRun& run);
+
+// Runs `solver` on `problem` (asked for as `name`) from `starts[start]`,
+// and scores it. Never throws for what the run does: a solver that throws
+// gives a run with status "exception". Throws std::out_of_range for a
+// start the problem does not have.
+[[nodiscard]] BenchmarkRun run_benchmark(std::string_view name,
+                                         const BenchmarkProblem& problem,
+                                         std::size_t start,
+                                         std::string_view solver,
+                                         const SolverOptions& options);
+
+// The options of a solver in the MGH regression benchmark, as Ceres' MGH
+// example runs it (examples/more_garbow_hillstrom.cc): every tolerance at
+// 1e-18, so that a run stops on stagnation or its budget, and 1000
+// iterations; 5000 for the line searches, torch-piazzi's budget for its
+// scalar minimisers. Ipopt keeps its own stopping rule, with 1000
+// iterations.
+[[nodiscard]] SolverOptions mgh_settings(std::string_view solver);
+
+// The names that match any of `patterns`, in the order of `names`, where a
+// pattern's '*' matches any run of characters ("mgh.*", "ceres.*").
+[[nodiscard]] std::vector<std::string> match(
+    const std::vector<std::string>& names,
+    const std::vector<std::string>& patterns);
+
+// What `piazzibench run` runs: problems and solvers by name or pattern.
+struct BenchmarkSelection {
+  // Names or patterns of problems: canonical names, aliases ("mgh.pb1") and
+  // bounded variants ("mgh.pb3:bounded") all match. A problem matched under
+  // two names runs once, under the first.
+  std::vector<std::string> problems;
+  // Names or patterns of solvers among those of this build; all of them
+  // when empty.
+  std::vector<std::string> solvers;
+  // The starts to run (indices); the first three of each problem when
+  // empty (x0, 10 x0 and 100 x0 for MGH).
+  std::vector<std::size_t> starts;
+  std::optional<int> max_iterations;  // overrides the settings' budget
+  bool mgh_settings = false;          // mgh_settings(solver) for each solver
+};
+
+// Runs a selection and returns its report, as torch-piazzi's: schema
+// version, "run" metadata (versions, settings, and what `metadata` adds),
+// "problems", "runs" and "failures" (problems that could not be run).
+// `checkpoint`, if given, gets the report so far after each problem, to
+// keep what has run. Throws std::invalid_argument when a pattern matches
+// nothing, or a start or the budget is invalid.
+[[nodiscard]] nlohmann::json run_benchmarks(
+    const BenchmarkSelection& selection, const nlohmann::json& metadata = {},
+    const std::function<void(const nlohmann::json&)>& checkpoint = {});
+
+}  // namespace piazzibench

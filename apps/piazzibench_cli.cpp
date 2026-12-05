@@ -1,22 +1,63 @@
 // Command-line entry point of piazzicppoptimbench.
 //
-// For now it only runs a toy problem (`piazzibench hello`) with any of the
-// solvers compiled in. The MGH and BAL benchmarks ported from torch-piazzi
-// will be added as further subcommands that write the same JSON run records.
+// `piazzibench hello` runs a toy problem with any of the solvers compiled
+// in; `piazzibench list` lists the problems and the solvers; `piazzibench
+// run` runs problems with solvers and writes a JSON report in the format of
+// torch-piazzi's (`python -m piazzi.benchmark run`).
 
+#include <chrono>
+#include <cstddef>
 #include <cstdlib>
+#include <ctime>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
+#include <span>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <CLI/CLI.hpp>
+#include <spdlog/fmt/chrono.h>
 #include <spdlog/fmt/ranges.h>
 #include <spdlog/spdlog.h>
 
+#include "piazzibench/benchmark.hpp"
+#include "piazzibench/runner.hpp"
 #include "piazzibench/solver.hpp"
 #include "piazzibench/toy_problem.hpp"
 #include "piazzibench/version.hpp"
+
+namespace {
+
+// Writes `json` to `path`, replacing what was there. False if the file
+// cannot be written.
+bool write_json(const std::string& path, const nlohmann::json& json) {
+  std::ofstream out(path);
+  out << json.dump(2) << '\n';
+  return static_cast<bool>(out);
+}
+
+// What `run` records about itself, to repeat or compare a run.
+nlohmann::json run_metadata(int argc, char** argv) {
+  std::string command = "piazzibench";
+  for (const char* arg :
+       std::span(argv, static_cast<std::size_t>(argc)).subspan(1)) {
+    command += ' ';
+    command += arg;
+  }
+  const auto now = std::chrono::floor<std::chrono::seconds>(
+      std::chrono::system_clock::now());
+  return {
+      {"command", command},
+      {"date", fmt::format("{:%Y-%m-%dT%H:%M:%SZ}", now)},
+      {"system", {{"cores", std::thread::hardware_concurrency()}}},
+  };
+}
+
+}  // namespace
 
 int main(int argc, char** argv) {
   CLI::App app{"piazzibench: C++ optimiser benchmarks (MGH, BAL) with Ceres"};
@@ -42,7 +83,91 @@ int main(int argc, char** argv) {
   hello->add_flag("-v,--verbose", options.verbose,
                   "Print the solver's per-iteration progress");
 
+  auto* list = app.add_subcommand(
+      "list", "List the problems (with their aliases) or the solvers");
+  std::string what = "problems";
+  std::string family;
+  list->add_option("what", what, "problems or solvers")
+      ->capture_default_str()
+      ->check(CLI::IsMember({"problems", "solvers"}));
+  list->add_option("--family", family,
+                   "Only the problems of this family (mgh, scipy)");
+
+  auto* run = app.add_subcommand(
+      "run", "Run problems with solvers and write a JSON report");
+  piazzibench::BenchmarkSelection selection;
+  std::optional<int> max_iterations;
+  std::string report_path;
+  run->add_option("-p,--problem", selection.problems,
+                  "Problem name, alias or pattern such as 'mgh.*' "
+                  "(repeatable)")
+      ->required();
+  run->add_option("-s,--solver", selection.solvers,
+                  "Solver name or pattern such as 'ceres.*' (repeatable; all "
+                  "by default)");
+  run->add_option("--start", selection.starts,
+                  "Start index (repeatable; 0, 1 and 2 by default)");
+  run->add_option("--max-iter", max_iterations,
+                  "Iteration budget of every run")
+      ->check(CLI::PositiveNumber);
+  run->add_flag("--mgh-settings", selection.mgh_settings,
+                "Ceres' MGH settings: tolerances at 1e-18 and 1000 "
+                "iterations (5000 for line searches)");
+  run->add_option("-o,--out", report_path, "The JSON report")->required();
+
   CLI11_PARSE(app, argc, argv);
+
+  if (*list) {
+    if (what == "solvers") {
+      for (const auto& name : piazzibench::available_solvers()) {
+        std::cout << name << '\t'
+                  << (piazzibench::supports_bounds(name) ? "bounds"
+                                                         : "no bounds")
+                  << '\n';
+      }
+    } else {
+      for (const auto& listing : piazzibench::list_problems(family)) {
+        std::cout << listing.name;
+        if (!listing.aliases.empty()) {
+          std::cout << '\t'
+                    << fmt::format("{}", fmt::join(listing.aliases, ", "));
+        }
+        std::cout << '\n';
+      }
+    }
+    return EXIT_SUCCESS;
+  }
+
+  if (*run) {
+    selection.max_iterations = max_iterations;
+    nlohmann::json report;
+    try {
+      report = piazzibench::run_benchmarks(
+          selection, run_metadata(argc, argv),
+          [&report_path](const nlohmann::json& partial) {
+            if (!write_json(report_path, partial)) {
+              throw std::runtime_error("cannot write " + report_path);
+            }
+          });
+    } catch (const std::exception& error) {
+      spdlog::error("{}", error.what());
+      return EXIT_FAILURE;
+    }
+    if (!write_json(report_path, report)) {
+      spdlog::error("Cannot write {}", report_path);
+      return EXIT_FAILURE;
+    }
+    std::size_t solved = 0;
+    for (const auto& row : report["runs"]) {
+      solved += row["solved"].get<bool>() ? 1 : 0;
+    }
+    std::cout << "solved " << solved << " of " << report["runs"].size()
+              << " runs; report in " << report_path << '\n';
+    for (const auto& failure : report["failures"]) {
+      spdlog::error("{}", failure["message"].get<std::string>());
+    }
+    return report["failures"].empty() ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
 
   if (*hello) {
     const auto problem = piazzibench::make_hello_world(x0);
