@@ -1,6 +1,7 @@
 #include "piazzibench/solver.hpp"
 
 #include <array>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -13,6 +14,7 @@ namespace piazzibench {
 namespace {
 
 using Adapter = SolveReport (*)(const LeastSquaresProblem&,
+                                std::span<const double>,
                                 const SolverOptions&);
 
 struct SolverEntry {
@@ -47,7 +49,15 @@ std::vector<std::string> available_solvers() {
 }
 
 SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
-                  const SolverOptions& options) {
+                  const SolverOptions& options, std::span<const double> x0) {
+  if (x0.empty()) {
+    x0 = problem.x0();
+  } else if (x0.size() != problem.x0().size()) {
+    throw std::invalid_argument(
+        problem.name() + ": a start of " + std::to_string(x0.size()) +
+        " values for " + std::to_string(problem.n_parameters()) +
+        " parameters");
+  }
   // A loop rather than std::ranges::find: std::array's iterator is a pointer
   // with libc++ and a class with MSVC, and no one spelling of its type
   // satisfies both MSVC and clang-tidy's readability-qualified-auto.
@@ -61,7 +71,7 @@ SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
           "piazzibench was built without it (" + std::string(entry.option) +
           ")");
     }
-    return entry.adapter(problem, options);
+    return entry.adapter(problem, x0, options);
   }
   throw std::invalid_argument("Unknown solver: " + std::string(solver));
 }

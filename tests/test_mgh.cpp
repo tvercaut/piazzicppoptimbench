@@ -173,7 +173,8 @@ TEST_CASE("Ceres reaches the minimum of the paper from x0") {
   //     digits with those of Ceres' MGH example, 1e-18);
   //   16, 23: Levenberg-Marquardt crawls and is still far after 2000
   //     iterations, even with those tolerances;
-  //   26: from x0 it stops in a local minimum above 0.
+  //   26: from x0 it stops in a local minimum above 0 (see the next test,
+  //     from 100 x0).
   constexpr std::array left_out{2, 11, 14, 16, 18, 23, 26};
   for (int k = 3; k <= 35; ++k) {
     if (std::ranges::find(left_out, k) != left_out.end()) {
@@ -186,6 +187,22 @@ TEST_CASE("Ceres reaches the minimum of the paper from x0") {
     REQUIRE(report.final_cost);
     CHECK(pb.log_relative_error(report.final_cost.value_or(1e300)) >= 4.0);
   }
+}
+
+TEST_CASE("Ceres runs from the other starts of the paper") {
+  // From x0 = 1/n the trigonometric function stops in a local minimum above
+  // 0; from 100 x0 Ceres reaches the paper's minimum, as torch-piazzi's
+  // solvers do.
+  const auto pb = get_problem("mgh.pb26");
+  REQUIRE(pb.starts.size() == 3);
+  const auto report = piazzibench::solve(*pb.problem, "ceres.lm",
+                                         {.max_iterations = 2000},
+                                         pb.starts[2]);
+  CHECK(report.x0 == pb.starts[2]);
+  CHECK(report.initial_cost.value_or(-1.0) ==
+        doctest::Approx(0.5 * f(*pb.problem, pb.starts[2])));
+  REQUIRE(report.final_cost);
+  CHECK(pb.log_relative_error(report.final_cost.value_or(1e300)) >= 4.0);
 }
 
 TEST_CASE("Freudenstein and Roth has two minima") {

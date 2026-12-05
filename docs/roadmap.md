@@ -20,7 +20,7 @@ Port `src/piazzi/benchmark/_mgh.py` of torch-piazzi: the 35 Moré-Garbow-Hillstr
 - Scoring in correct digits against the known optimum, as torch-piazzi does (4 digits counts as solved, as in Ceres' own MGH test).
 - Tests: the cost at each starting point and at the optimum, against values printed by torch-piazzi.
 
-Done as `get_problem` / `list_problems` (`benchmark.hpp`), with `scipy.rosen` (problem 1, alias `mgh.pb1`). `detail::AutoDiffProblem` now takes its sizes at run time, with Jets of 8 derivatives seeded in passes, and each problem is an entry of a table (`src/mgh.cpp`) with its residuals as a template lambda. `tests/mgh_reference.hpp`, generated from torch-piazzi by `scripts/mgh_reference.py`, checks 90 variants: sizes, starts, bounds, optima, and |r|^2 and its gradient. Left for step 3: running from `starts[1]` and `starts[2]` (`solve` takes only the problem's `x0`), and Ceres' tolerances in `SolverOptions` (its MGH example sets them to 1e-18).
+Done as `get_problem` / `list_problems` (`benchmark.hpp`), with `scipy.rosen` (problem 1, alias `mgh.pb1`). `detail::AutoDiffProblem` now takes its sizes at run time, with Jets of 8 derivatives seeded in passes, and each problem is an entry of a table (`src/mgh.cpp`) with its residuals as a template lambda. `tests/mgh_reference.hpp`, generated from torch-piazzi by `scripts/mgh_reference.py`, checks 90 variants: sizes, starts, bounds, optima, and |r|^2 and its gradient. `solve(problem, solver, options, x0)` runs from any of the starts. Left for step 3: Ceres' tolerances in `SolverOptions` (its MGH example sets them to 1e-18).
 
 ## 3. Ceres runs and the benchmark CLI
 

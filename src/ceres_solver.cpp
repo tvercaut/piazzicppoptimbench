@@ -44,8 +44,8 @@ class ProblemCostFunction final : public ceres::CostFunction {
 }  // namespace
 
 SolveReport solve_ceres_lm(const LeastSquaresProblem& problem,
+                           std::span<const double> x0,
                            const SolverOptions& options) {
-  const auto x0 = problem.x0();
   std::vector<double> x(x0.begin(), x0.end());
 
   ceres::Problem ceres_problem;
