@@ -69,8 +69,9 @@ std::string status_message(Ipopt::ApplicationReturnStatus status) {
 // The problem as an Ipopt TNLP, unconstrained apart from its bounds.
 class LeastSquaresTnlp final : public Ipopt::TNLP {
  public:
-  explicit LeastSquaresTnlp(const LeastSquaresProblem& problem)
-      : m_evaluator(problem) {}
+  LeastSquaresTnlp(const LeastSquaresProblem& problem,
+                   std::span<const double> x0)
+      : m_evaluator(problem), m_x0(x0.begin(), x0.end()) {}
 
   [[nodiscard]] const CountingEvaluator& evaluator() const {
     return m_evaluator;
@@ -98,17 +99,17 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
     std::ranges::transform(problem().upper(), x_u, [](double u) {
       return std::isfinite(u) ? u : no_bound;
     });
-    return size == problem().x0().size();
+    return size == m_x0.size();
   }
 
   bool get_starting_point(Index n, bool init_x, Number* x, bool init_z,
                           Number* /*z_L*/, Number* /*z_U*/, Index /*m*/,
                           bool init_lambda, Number* /*lambda*/) override {
     if (!init_x || init_z || init_lambda ||
-        static_cast<std::size_t>(n) != problem().x0().size()) {
+        static_cast<std::size_t>(n) != m_x0.size()) {
       return false;
     }
-    std::ranges::copy(problem().x0(), x);
+    std::ranges::copy(m_x0, x);
     return true;
   }
 
@@ -161,15 +162,17 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
   }
 
   CountingEvaluator m_evaluator;
+  std::vector<double> m_x0;
   std::vector<double> m_x;
   double m_final_cost = 0.0;
 };
 
 // 0.5 * ||r(x0)||^2, evaluated outside the solver's counts, or nothing if r
 // cannot be evaluated at x0.
-std::optional<double> initial_cost(const LeastSquaresProblem& problem) {
+std::optional<double> initial_cost(const LeastSquaresProblem& problem,
+                                   std::span<const double> x0) {
   std::vector<double> r(static_cast<std::size_t>(problem.n_residuals()));
-  if (!problem.evaluate(problem.x0(), r)) {
+  if (!problem.evaluate(x0, r)) {
     return std::nullopt;
   }
   double sum = 0.0;
@@ -182,13 +185,13 @@ std::optional<double> initial_cost(const LeastSquaresProblem& problem) {
 }  // namespace
 
 SolveReport solve_ipopt_lbfgs(const LeastSquaresProblem& problem,
+                              std::span<const double> x0,
                               const SolverOptions& options) {
   SolveReport report;
   report.problem = problem.name();
   report.solver = "ipopt.lbfgs";
-  const auto x0 = problem.x0();
   report.x0.assign(x0.begin(), x0.end());
-  report.initial_cost = initial_cost(problem);
+  report.initial_cost = initial_cost(problem, x0);
 
   const Ipopt::SmartPtr<Ipopt::IpoptApplication> app =
       IpoptApplicationFactory();
@@ -223,7 +226,7 @@ SolveReport solve_ipopt_lbfgs(const LeastSquaresProblem& problem,
   // and the options above.
   Ipopt::ApplicationReturnStatus status = app->Initialize("");
   // Owned by the SmartPtr, as Ipopt requires.
-  auto* tnlp = new LeastSquaresTnlp(problem);
+  auto* tnlp = new LeastSquaresTnlp(problem, x0);
   const Ipopt::SmartPtr<Ipopt::TNLP> tnlp_ptr = tnlp;
   if (status == Ipopt::Solve_Succeeded) {
     status = app->OptimizeTNLP(tnlp_ptr);
