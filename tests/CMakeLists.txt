@@ -3,6 +3,7 @@ add_executable(piazzibench_tests
   test_counting_evaluator.cpp
   test_mgh.cpp
   test_runner.cpp
+  test_shared_override.cpp
   test_solver.cpp
   test_toy_problem.cpp)
 if(PIAZZIBENCH_HAS_IPOPT)

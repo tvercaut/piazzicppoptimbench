@@ -110,12 +110,13 @@ BenchmarkRun run_benchmark(std::string_view name,
   run.report.problem = problem.name();
   run.report.solver = solver;
   run.report.x0 = x0;
-  if (problem.problem->has_bounds() && !supports_bounds(solver)) {
-    run.status = "unsupported";
-    run.message = "solver does not support bounds";
-    return run;
-  }
   try {
+    // supports_bounds throws, as solve would, for a solver this build lacks
+    if (problem.problem->has_bounds() && !supports_bounds(solver)) {
+      run.status = "unsupported";
+      run.message = "solver does not support bounds";
+      return run;
+    }
     run.report = solve(*problem.problem, solver, options, x0);
   } catch (const std::exception& error) {
     run.status = "exception";
