@@ -1,0 +1,7 @@
+#pragma once
+
+// Optional back ends compiled into this build, set by CMake. Each macro is
+// always defined, to 0 or 1: test it with `#if`, not `#ifdef`.
+
+// Ipopt (PIAZZIBENCH_WITH_IPOPT): the "ipopt.*" solvers.
+#cmakedefine01 PIAZZIBENCH_HAS_IPOPT

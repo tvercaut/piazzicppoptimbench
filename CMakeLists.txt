@@ -44,8 +44,21 @@ else()
   message(STATUS "clang-tidy not found. Skipping corresponding checks.")
 endif()
 
-add_library(piazzibench src/toy_problem.cpp)
+configure_file(
+  include/piazzibench/config.hpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/include/piazzibench/config.hpp)
+
+add_library(piazzibench
+  src/ceres_solver.cpp
+  src/counting_evaluator.cpp
+  src/problem.cpp
+  src/solver.cpp
+  src/toy_problem.cpp)
 add_library(piazzibench::piazzibench ALIAS piazzibench)
+if(PIAZZIBENCH_HAS_IPOPT)
+  target_sources(piazzibench PRIVATE src/ipopt_solver.cpp)
+  target_link_libraries(piazzibench PRIVATE piazzibench_ipopt)
+endif()
 target_include_directories(
   piazzibench
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

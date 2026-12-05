@@ -3,9 +3,9 @@
 [![CMake](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/cmake.yml/badge.svg)](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/cmake.yml)
 [![lint](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/lint.yml/badge.svg)](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/lint.yml)
 
-Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org) and other optimisers, with the same problems, scoring and JSON run records.
+Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org), [Ipopt](https://github.com/coin-or/Ipopt) and other optimisers, with the same problems, scoring and JSON run records.
 
-**Status:** scaffold. The `piazzibench` CLI runs a toy Ceres problem; the benchmarks are next (see the [roadmap](docs/roadmap.md)).
+**Status:** scaffold. The `piazzibench` CLI runs a toy problem with Ceres or Ipopt; the benchmarks are next (see the [roadmap](docs/roadmap.md)).
 
 ## Building
 
@@ -31,6 +31,24 @@ ctest --test-dir build --output-on-failure
 
 A prebuilt install elsewhere (conda, vcpkg, your own) is found through `-DCMAKE_PREFIX_PATH=...`.
 
+### Ipopt (optional)
+
+The `ipopt.*` solvers use [Ipopt](https://github.com/coin-or/Ipopt), which is never built from source here (it needs a Fortran compiler for its MUMPS linear solver). Install it prebuilt and CMake finds it with `pkg-config`:
+
+```bash
+brew install ipopt                                     # macOS
+```
+
+```bash
+sudo apt-get install coinor-libipopt-dev pkg-config    # Debian/Ubuntu
+```
+
+```bash
+conda install -c conda-forge ipopt                     # conda (any OS)
+```
+
+`PIAZZIBENCH_WITH_IPOPT` is `AUTO` by default: an installed Ipopt is used when found, and the `ipopt.*` solvers are left out otherwise. Pass `-DPIAZZIBENCH_WITH_IPOPT=ON` to make a missing Ipopt an error, or `OFF` not to look for it. With Visual Studio, `ON` downloads the official Windows binaries of the Ipopt release instead (about 110 MB: one build for Debug and one for the other configurations).
+
 ### With Conan
 
 [Conan](https://conan.io) 2 can provide every dependency instead, from Conan Center (`conanfile.txt`):
@@ -51,7 +69,7 @@ Conan downloads prebuilt binaries when Conan Center has them for your compiler, 
 ./build/apps/piazzibench hello --x0 -3
 ```
 
-minimises `0.5 * (10 - x)^2` with Ceres' Levenberg-Marquardt solver and prints a JSON run record (`-o report.json` writes it to a file, `-v` shows Ceres' progress):
+minimises `0.5 * (10 - x)^2` with Ceres' Levenberg-Marquardt solver and prints a JSON run record (`-o report.json` writes it to a file, `-v` shows the solver's progress). `--solver ipopt.lbfgs` runs Ipopt instead, with a limited-memory Hessian approximation; `--help` lists the solvers in your build.
 
 ```json
 {
