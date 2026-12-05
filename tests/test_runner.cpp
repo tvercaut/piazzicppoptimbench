@@ -105,6 +105,14 @@ TEST_CASE("a run that throws is an exception, with its message") {
   CHECK(run.status == "exception");
   CHECK(run.message == "mgh.pb3:bounded: x0[0] is outside the bounds");
   CHECK_FALSE(run.solved);
+  // a solver this build lacks is an exception too, also on a bounded problem
+  for (const char* name : {"mgh.pb3", "mgh.pb3:bounded"}) {
+    CAPTURE(std::string(name));
+    const auto unknown =
+        run_benchmark(name, get_problem(name), 0, "nope.nope", {});
+    CHECK(unknown.status == "exception");
+    CHECK(unknown.message == "Unknown solver: nope.nope");
+  }
   CHECK_THROWS_AS((void)run_benchmark("mgh.pb3", get_problem("mgh.pb3"), 3,
                                       "ceres.lm", {}),
                   std::out_of_range);

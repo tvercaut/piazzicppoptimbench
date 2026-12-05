@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 #include <ceres/ceres.h>
 #include <glog/logging.h>  // glog, or Ceres' miniglog
 
+#include "piazzibench/shared_override_detail.hpp"
 #include "piazzibench/solvers_detail.hpp"
 
 namespace piazzibench::detail {
@@ -49,32 +51,23 @@ class ProblemCostFunction final : public ceres::CostFunction {
 // restart at every iteration where it restarts), whatever
 // Solver::Options::logging_type says. Unless the run is verbose, this keeps
 // glog to fatal messages for the duration of a solve, and then restores the
-// level it found: an adapter prints nothing unless asked. Ceres' miniglog
-// (a build without glog, such as Conan's) fixes its level when Ceres is
-// compiled, and cannot be quieted.
+// level it found, also when solves overlap on several threads: an adapter
+// prints nothing unless asked. A verbose solve that overlaps a quiet one is
+// quiet too. Ceres' miniglog (a build without glog, such as Conan's) fixes
+// its level when Ceres is compiled, and cannot be quieted.
 class QuietLogging {
  public:
   explicit QuietLogging([[maybe_unused]] bool verbose) {
 #ifndef CERCES_INTERNAL_MINIGLOG_GLOG_LOGGING_H_
     if (!verbose) {
-      FLAGS_minloglevel = google::GLOG_FATAL;
+      static SharedOverrideState state;
+      m_override.emplace(FLAGS_minloglevel, google::GLOG_FATAL, state);
     }
 #endif
   }
-  ~QuietLogging() {
-#ifndef CERCES_INTERNAL_MINIGLOG_GLOG_LOGGING_H_
-    FLAGS_minloglevel = m_level;
-#endif
-  }
-  QuietLogging(const QuietLogging&) = delete;
-  QuietLogging(QuietLogging&&) = delete;
-  QuietLogging& operator=(const QuietLogging&) = delete;
-  QuietLogging& operator=(QuietLogging&&) = delete;
 
  private:
-#ifndef CERCES_INTERNAL_MINIGLOG_GLOG_LOGGING_H_
-  int m_level = FLAGS_minloglevel;
-#endif
+  std::optional<SharedOverride> m_override;
 };
 
 // Ceres' options for each method of the family (see solvers_detail.hpp).
