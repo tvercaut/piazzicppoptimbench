@@ -74,6 +74,9 @@ TEST_CASE("a start outside the bounds is an error, for every solver") {
     CAPTURE(x0);
     const std::vector<double> start{x0};
     for (const auto& solver : piazzibench::available_solvers()) {
+      if (!piazzibench::supports_bounds(solver)) {
+        continue;  // refused for its bounds (below)
+      }
       CAPTURE(solver);
       CHECK_THROWS_WITH_AS(
           (void)piazzibench::solve(*problem, solver, {}, start),
@@ -83,4 +86,63 @@ TEST_CASE("a start outside the bounds is an error, for every solver") {
   }
   CHECK(piazzibench::solve(*problem, "ceres.lm", {}, std::vector{5.0})
             .converged);
+}
+
+TEST_CASE("Ceres' line searches take no bounds, and say so") {
+  // Ceres refuses bounds with its line-search minimiser: a problem with
+  // bounds is refused before Ceres sees it, never run without them.
+  const auto bounded = piazzibench::make_hello_world_bounded();
+  for (const std::string solver : {"ceres.lbfgs", "ceres.bfgs", "ceres.ncg"}) {
+    CAPTURE(solver);
+    CHECK_FALSE(piazzibench::supports_bounds(solver));
+    CHECK_THROWS_WITH_AS(
+        (void)piazzibench::solve(*bounded, solver),
+        doctest::Contains("does not take bounds, which toy.hello:bounded has"),
+        std::invalid_argument);
+  }
+  for (const std::string solver :
+       {"ceres.lm", "ceres.dogleg", "ceres.dogleg-subspace"}) {
+    CAPTURE(solver);
+    CHECK(piazzibench::supports_bounds(solver));
+  }
+  CHECK_THROWS_AS((void)piazzibench::supports_bounds("nope.nope"),
+                  std::invalid_argument);
+}
+
+TEST_CASE("the tolerances reach Ceres, and Ipopt refuses them") {
+  // From x0 = 0.5 on hello world, LM stops on its parameter tolerance
+  // (relative step below 1e-8 by default); with a tolerance of 0 it can
+  // only stop otherwise.
+  const auto problem = piazzibench::make_hello_world(0.5);
+  const auto by_default = piazzibench::solve(*problem, "ceres.lm");
+  CHECK(by_default.message.starts_with("Parameter tolerance reached"));
+  const piazzibench::SolverOptions zero{
+      .function_tolerance = 0.0,
+      .parameter_tolerance = 0.0,
+      .gradient_tolerance = 0.0,
+  };
+  const auto strict = piazzibench::solve(*problem, "ceres.lm", zero);
+  CHECK_FALSE(strict.message.starts_with("Parameter tolerance reached"));
+  if (is_available("ipopt.lbfgs")) {
+    const auto ipopt = piazzibench::solve(*problem, "ipopt.lbfgs",
+                                          {.gradient_tolerance = 1e-12});
+    CHECK_FALSE(ipopt.converged);
+    CHECK(ipopt.n_fun + ipopt.n_jac == 0);
+    CHECK(ipopt.message.starts_with("ipopt.lbfgs takes no"));
+  }
+}
+
+TEST_CASE("a line search that starts at the minimum reports its point") {
+  // Ceres' line search converges before recording iteration 0 there: the
+  // run still has a point and costs, which must not be dropped.
+  const auto problem = piazzibench::make_hello_world(10.0);
+  for (const std::string solver : {"ceres.lbfgs", "ceres.bfgs", "ceres.ncg"}) {
+    CAPTURE(solver);
+    const auto report = piazzibench::solve(*problem, solver);
+    CHECK(report.converged);
+    CHECK(report.x == std::vector{10.0});
+    CHECK(report.initial_cost == 0.0);
+    CHECK(report.final_cost == 0.0);
+    CHECK(report.iterations == 0);
+  }
 }

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <map>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -14,28 +15,73 @@ namespace piazzibench {
 
 namespace {
 
-using Adapter = SolveReport (*)(const LeastSquaresProblem&,
+// An adapter, called with the name the solver is registered under.
+using Adapter = SolveReport (*)(std::string_view, const LeastSquaresProblem&,
                                 std::span<const double>,
                                 const SolverOptions&);
 
 struct SolverEntry {
   std::string_view name;
   Adapter adapter;  // null when this build lacks the back end
+  bool bounds;      // whether it takes bounds
   std::string_view option;  // CMake option that enables it, if optional
 };
 
+template <detail::CeresMethod method>
+SolveReport ceres(std::string_view name, const LeastSquaresProblem& problem,
+                  std::span<const double> x0, const SolverOptions& options) {
+  return detail::solve_ceres(method, name, problem, x0, options);
+}
+
+#if PIAZZIBENCH_HAS_IPOPT
+SolveReport ipopt_lbfgs(std::string_view /*name*/,
+                        const LeastSquaresProblem& problem,
+                        std::span<const double> x0,
+                        const SolverOptions& options) {
+  return detail::solve_ipopt_lbfgs(problem, x0, options);
+}
+#endif
+
 constexpr std::string_view with_ipopt = "PIAZZIBENCH_WITH_IPOPT";
+
+using M = detail::CeresMethod;
 
 // Every solver, compiled in or not, so that asking for a missing one says
 // how to get it rather than that it does not exist.
 constexpr std::array solvers{
-    SolverEntry{"ceres.lm", &detail::solve_ceres_lm, ""},
+    SolverEntry{"ceres.lm", &ceres<M::levenberg_marquardt>, true, ""},
+    SolverEntry{"ceres.dogleg", &ceres<M::dogleg>, true, ""},
+    SolverEntry{"ceres.dogleg-subspace", &ceres<M::subspace_dogleg>, true, ""},
+    SolverEntry{"ceres.lbfgs", &ceres<M::lbfgs>, false, ""},
+    SolverEntry{"ceres.bfgs", &ceres<M::bfgs>, false, ""},
+    SolverEntry{"ceres.ncg", &ceres<M::nonlinear_cg>, false, ""},
 #if PIAZZIBENCH_HAS_IPOPT
-    SolverEntry{"ipopt.lbfgs", &detail::solve_ipopt_lbfgs, with_ipopt},
+    SolverEntry{"ipopt.lbfgs", &ipopt_lbfgs, true, with_ipopt},
 #else
-    SolverEntry{"ipopt.lbfgs", nullptr, with_ipopt},
+    SolverEntry{"ipopt.lbfgs", nullptr, true, with_ipopt},
 #endif
 };
+
+// The entry of a solver this build has. Throws std::invalid_argument
+// otherwise.
+const SolverEntry& find(std::string_view solver) {
+  // A loop rather than std::ranges::find: std::array's iterator is a pointer
+  // with libc++ and a class with MSVC, and no one spelling of its type
+  // satisfies both MSVC and clang-tidy's readability-qualified-auto.
+  for (const auto& entry : solvers) {
+    if (entry.name != solver) {
+      continue;
+    }
+    if (entry.adapter == nullptr) {
+      throw std::invalid_argument(
+          "Solver " + std::string(solver) + " is not available: " +
+          "piazzibench was built without it (" + std::string(entry.option) +
+          ")");
+    }
+    return entry;
+  }
+  throw std::invalid_argument("Unknown solver: " + std::string(solver));
+}
 
 }  // namespace
 
@@ -49,8 +95,25 @@ std::vector<std::string> available_solvers() {
   return names;
 }
 
+bool supports_bounds(std::string_view solver) { return find(solver).bounds; }
+
+std::map<std::string, std::string> solver_versions() {
+  std::map<std::string, std::string> versions;
+  versions.emplace("ceres", detail::ceres_version());
+#if PIAZZIBENCH_HAS_IPOPT
+  versions.emplace("ipopt", detail::ipopt_version());
+#endif
+  return versions;
+}
+
 SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
                   const SolverOptions& options, std::span<const double> x0) {
+  const SolverEntry& entry = find(solver);
+  if (problem.has_bounds() && !entry.bounds) {
+    throw std::invalid_argument(std::string(solver) +
+                                " does not take bounds, which " +
+                                problem.name() + " has");
+  }
   if (x0.empty()) {
     x0 = problem.x0();
   } else if (x0.size() != problem.x0().size()) {
@@ -69,22 +132,7 @@ SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
                                   "] is outside the bounds");
     }
   }
-  // A loop rather than std::ranges::find: std::array's iterator is a pointer
-  // with libc++ and a class with MSVC, and no one spelling of its type
-  // satisfies both MSVC and clang-tidy's readability-qualified-auto.
-  for (const auto& entry : solvers) {
-    if (entry.name != solver) {
-      continue;
-    }
-    if (entry.adapter == nullptr) {
-      throw std::invalid_argument(
-          "Solver " + std::string(solver) + " is not available: " +
-          "piazzibench was built without it (" + std::string(entry.option) +
-          ")");
-    }
-    return entry.adapter(problem, x0, options);
-  }
-  throw std::invalid_argument("Unknown solver: " + std::string(solver));
+  return entry.adapter(entry.name, problem, x0, options);
 }
 
 }  // namespace piazzibench

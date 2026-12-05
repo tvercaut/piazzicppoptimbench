@@ -91,6 +91,9 @@ TEST_CASE("every solver stops on the bound x = 5") {
   // Ipopt relaxes the bound by about 1e-8 while it iterates; the adapter
   // has it project its answer back, so x never exceeds the bound.
   for (const auto& solver : piazzibench::available_solvers()) {
+    if (!piazzibench::supports_bounds(solver)) {
+      continue;  // refused, as test_solver.cpp checks
+    }
     for (const double x0 : {0.5, -3.0, 4.0}) {
       CAPTURE(solver);
       CAPTURE(x0);
