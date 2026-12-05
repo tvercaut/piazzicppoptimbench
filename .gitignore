@@ -66,3 +66,18 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Out-of-source build presets
+CMakeUserPresets.json
+
+# Throwaway material: worktrees, clones, scratch scripts (see AGENTS.md)
+local_sandbox/
+
+# Downloaded benchmark data (see data/README.md)
+data/downloads/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+__pycache__/

@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(piazzicppoptimbench LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+include(cmake/GitVersion.cmake)
+configure_file(
+  include/piazzibench/version.hpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/include/piazzibench/version.hpp
+  @ONLY)
+
+find_package(ASan)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL
+    "Export compile commands for tools like clang-tidy")
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+option(PIAZZIBENCH_BUILD_APPS "Build the command-line applications" ON)
+include(CTest)
+
+# Third-party dependencies: each one is taken from a prebuilt install when
+# find_package locates it (Homebrew, apt, conda, vcpkg, CMAKE_PREFIX_PATH),
+# and fetched and built from source otherwise. See cmake/Dependencies.cmake.
+include(cmake/Dependencies.cmake)
+
+# Warnings and clang-tidy are set up after the dependencies so that they only
+# apply to this project's own targets.
+if(MSVC)
+  add_compile_options(/W4)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_program(CLANG_TIDY_EXE NAMES clang-tidy)
+if(CLANG_TIDY_EXE)
+  set(CMAKE_CXX_CLANG_TIDY ${CLANG_TIDY_EXE})
+  message(STATUS "Found clang-tidy: ${CLANG_TIDY_EXE}.")
+else()
+  message(STATUS "clang-tidy not found. Skipping corresponding checks.")
+endif()
+
+add_library(piazzibench src/toy_problem.cpp)
+add_library(piazzibench::piazzibench ALIAS piazzibench)
+target_include_directories(
+  piazzibench
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+         $<INSTALL_INTERFACE:include>)
+target_compile_features(piazzibench PUBLIC cxx_std_23)
+target_link_libraries(piazzibench
+  PUBLIC nlohmann_json::nlohmann_json
+  PRIVATE Ceres::ceres)
+
+if(PIAZZIBENCH_BUILD_APPS)
+  add_subdirectory(apps)
+endif()
+
+if(BUILD_TESTING)
+  add_subdirectory(tests)
+endif()

@@ -1,0 +1,177 @@
+# Third-party dependencies.
+#
+# Every dependency follows the same pattern as emdgrid: use a prebuilt install
+# when find_package locates one (Homebrew, apt, conda, vcpkg, or a directory on
+# CMAKE_PREFIX_PATH), and fetch and build a pinned release otherwise, so that a
+# plain `cmake -B build` works on a fresh machine. To force the source build of
+# a dependency that is installed, pass -DCMAKE_DISABLE_FIND_PACKAGE_<Name>=ON
+# (for example -DCMAKE_DISABLE_FIND_PACKAGE_Ceres=ON; not Eigen3, which the
+# Ceres source build itself requires).
+#
+# Fetched targets are marked SYSTEM and excluded from clang-tidy so that their
+# warnings do not fail this project's build.
+
+include(FetchContent)
+
+# Ignore CMake's user package registry (~/.cmake/packages), where the build
+# tree of an unrelated project can register itself and then be picked up as a
+# "prebuilt" dependency.
+set(CMAKE_FIND_USE_PACKAGE_REGISTRY OFF)
+
+# Mark an imported or fetched target as third-party code.
+function(piazzibench_mark_third_party target)
+  if(NOT TARGET ${target})
+    return()
+  endif()
+  get_target_property(_aliased ${target} ALIASED_TARGET)
+  if(_aliased)
+    set(target ${_aliased})
+  endif()
+  get_target_property(_imported ${target} IMPORTED)
+  if(NOT _imported)
+    set_target_properties(${target} PROPERTIES SYSTEM TRUE CXX_CLANG_TIDY "")
+  endif()
+endfunction()
+
+# --- nlohmann/json -----------------------------------------------------------
+find_package(nlohmann_json 3.11 QUIET)
+if(nlohmann_json_FOUND)
+  message(STATUS "Found nlohmann_json: ${nlohmann_json_DIR}")
+else()
+  message(STATUS "Could NOT find nlohmann_json: Fetching it")
+  FetchContent_Declare(
+    nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SYSTEM
+  )
+  FetchContent_MakeAvailable(nlohmann_json)
+endif()
+
+# --- Ceres Solver (and Eigen) ------------------------------------------------
+find_package(Ceres 2.2 QUIET)
+if(Ceres_FOUND)
+  message(STATUS "Found Ceres ${Ceres_VERSION}: ${Ceres_DIR}")
+else()
+  message(STATUS "Could NOT find Ceres: Building it (this takes a while)")
+  # Eigen declares BUILD_TESTING with cmake_dependent_option, which overwrites
+  # the cache entry (INTERNAL, OFF) when Eigen is not the top-level project.
+  set(_piazzibench_build_testing ${BUILD_TESTING})
+  block()
+    # Fetched projects that declare an old cmake_minimum_required must still
+    # honour the cache options set here.
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    set(BUILD_TESTING OFF)
+
+    find_package(Eigen3 3.3 QUIET NO_MODULE)
+    if(NOT Eigen3_FOUND)
+      message(STATUS "Could NOT find Eigen3: Fetching it")
+      set(EIGEN_BUILD_DOC OFF)
+      set(EIGEN_BUILD_PKGCONFIG OFF)
+      set(EIGEN_BUILD_TESTING OFF)
+      set(EIGEN_BUILD_BLAS OFF)
+      set(EIGEN_BUILD_LAPACK OFF)
+      set(EIGEN_BUILD_DEMOS OFF)
+      # Ceres' install(EXPORT) needs Eigen's target in an export set, which
+      # Eigen only declares with its CMake package on. Eigen would then also
+      # register its build tree in ~/.cmake/packages, unless told not to.
+      set(EIGEN_BUILD_CMAKE_PACKAGE ON)
+      set(CMAKE_EXPORT_PACKAGE_REGISTRY OFF)
+      set(_eigen_version 3.4.1)
+      FetchContent_Declare(
+        Eigen3
+        URL https://gitlab.com/libeigen/eigen/-/archive/${_eigen_version}/eigen-${_eigen_version}.tar.gz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SYSTEM
+        # Lets Ceres' own find_package(Eigen3) see the fetched copy.
+        OVERRIDE_FIND_PACKAGE
+      )
+      FetchContent_MakeAvailable(Eigen3)
+      # The redirect config that OVERRIDE_FIND_PACKAGE writes sets no version,
+      # and Ceres checks Eigen3_VERSION.
+      file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/eigen3-extra.cmake"
+           "set(Eigen3_VERSION ${_eigen_version})\n")
+    endif()
+
+    # A minimal Ceres: no glog/gflags (miniglog instead), no SuiteSparse or
+    # CUDA. Eigen's sparse solvers cover sparse problems such as BAL; install
+    # a prebuilt Ceres to benchmark with SuiteSparse/CHOLMOD.
+    set(MINIGLOG ON)
+    set(GFLAGS OFF)
+    set(SUITESPARSE OFF)
+    set(EIGENSPARSE ON)
+    set(USE_CUDA OFF)
+    set(BUILD_EXAMPLES OFF)
+    set(BUILD_BENCHMARKS OFF)
+    set(BUILD_DOCUMENTATION OFF)
+    set(PROVIDE_UNINSTALL_TARGET OFF)
+    set(EXPORT_BUILD_DIR OFF)
+    FetchContent_Declare(
+      Ceres
+      GIT_REPOSITORY https://github.com/ceres-solver/ceres-solver.git
+      GIT_TAG 2.2.0
+      GIT_SHALLOW TRUE
+      SYSTEM
+    )
+    FetchContent_MakeAvailable(Ceres)
+  endblock()
+  set(BUILD_TESTING ${_piazzibench_build_testing} CACHE BOOL
+      "Build the testing tree." FORCE)
+  if(NOT TARGET Ceres::ceres)
+    add_library(Ceres::ceres ALIAS ceres)
+  endif()
+endif()
+piazzibench_mark_third_party(Ceres::ceres)
+
+# --- CLI11, spdlog (command-line applications only) --------------------------
+if(PIAZZIBENCH_BUILD_APPS)
+  find_package(CLI11 2.4 QUIET)
+  if(CLI11_FOUND)
+    message(STATUS "Found CLI11: ${CLI11_DIR}")
+  else()
+    message(STATUS "Could NOT find CLI11: Fetching it")
+    FetchContent_Declare(
+      cli11_proj
+      GIT_REPOSITORY https://github.com/CLIUtils/CLI11.git
+      GIT_TAG v2.7.2
+      GIT_SHALLOW TRUE
+      SYSTEM
+    )
+    FetchContent_MakeAvailable(cli11_proj)
+  endif()
+
+  find_package(spdlog 1.12 QUIET)
+  if(spdlog_FOUND)
+    message(STATUS "Found spdlog: ${spdlog_DIR}")
+  else()
+    message(STATUS "Could NOT find spdlog: Fetching it")
+    FetchContent_Declare(
+      spdlog
+      GIT_REPOSITORY https://github.com/gabime/spdlog.git
+      GIT_TAG v1.17.0
+      GIT_SHALLOW TRUE
+      SYSTEM
+    )
+    FetchContent_MakeAvailable(spdlog)
+  endif()
+  piazzibench_mark_third_party(spdlog)
+endif()
+
+# --- doctest (tests only) ----------------------------------------------------
+if(BUILD_TESTING)
+  find_package(doctest 2.4 QUIET)
+  if(doctest_FOUND)
+    message(STATUS "Found doctest: ${doctest_DIR}")
+  else()
+    message(STATUS "Could NOT find doctest: Fetching it")
+    FetchContent_Declare(
+      doctest
+      GIT_REPOSITORY https://github.com/doctest/doctest.git
+      GIT_TAG v2.5.3
+      GIT_SHALLOW TRUE
+      SYSTEM
+    )
+    FetchContent_MakeAvailable(doctest)
+  endif()
+endif()

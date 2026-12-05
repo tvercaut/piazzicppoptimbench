@@ -1,0 +1,9 @@
+#pragma once
+
+namespace piazzibench {
+
+// Version string from `git describe --tags --always --dirty` at configure
+// time, or "NOTAVAILABLE" outside a git checkout.
+inline constexpr const char* version = "@PIAZZIBENCH_GIT_VERSION@";
+
+}  // namespace piazzibench

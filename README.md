@@ -1,2 +1,77 @@
 # piazzicppoptimbench
-Piazzi optimiser benchmarking for c++ libraries
+
+[![CMake](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/cmake.yml/badge.svg)](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/cmake.yml)
+[![lint](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/lint.yml/badge.svg)](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/lint.yml)
+
+Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org) and other optimisers, with the same problems, scoring and JSON run records.
+
+**Status:** scaffold. The `piazzibench` CLI runs a toy Ceres problem; the benchmarks are next (see the [roadmap](docs/roadmap.md)).
+
+## Building
+
+Requires CMake 3.28 or later and a C++23 compiler. Dependencies ([Ceres Solver](http://ceres-solver.org) and Eigen, [CLI11](https://github.com/CLIUtils/CLI11), [nlohmann/json](https://github.com/nlohmann/json), [spdlog](https://github.com/gabime/spdlog) and [doctest](https://github.com/doctest/doctest)) are taken from a prebuilt install when CMake finds one, and fetched and built otherwise. Building Ceres from source takes several minutes and gives a minimal build (no SuiteSparse), so install it prebuilt:
+
+```bash
+brew install ceres-solver nlohmann-json cli11 spdlog doctest   # macOS
+```
+
+```bash
+sudo apt-get install libceres-dev nlohmann-json3-dev libcli11-dev libspdlog-dev doctest-dev   # Debian/Ubuntu
+```
+
+Then:
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+A prebuilt install elsewhere (conda, vcpkg, your own) is found through `-DCMAKE_PREFIX_PATH=...`.
+
+### With Conan
+
+[Conan](https://conan.io) 2 can provide every dependency instead, from Conan Center (`conanfile.txt`):
+
+```bash
+conan profile detect   # once
+conan install . --output-folder=build-conan --build=missing -s build_type=Release -s compiler.cppstd=23
+cmake --preset conan-release   # conan-default with Visual Studio
+cmake --build --preset conan-release -j
+ctest --preset conan-release --output-on-failure
+```
+
+Conan downloads prebuilt binaries when Conan Center has them for your compiler, and otherwise builds them once (`--build=missing`) and caches them in `~/.conan2`. The Conan Center Ceres is a minimal build (miniglog, no SuiteSparse).
+
+## Usage
+
+```bash
+./build/apps/piazzibench hello --x0 -3
+```
+
+minimises `0.5 * (10 - x)^2` with Ceres' Levenberg-Marquardt solver and prints a JSON run record (`-o report.json` writes it to a file, `-v` shows Ceres' progress):
+
+```json
+{
+  "converged": true,
+  "final_cost": 9.38638582785199e-16,
+  "initial_cost": 84.5,
+  "iterations": 2,
+  "message": "Parameter tolerance reached. Relative step_norm: 4.332708e-09 <= 1.000000e-08.",
+  "n_fun": 3,
+  "n_jac": 3,
+  "problem": "toy.hello",
+  "solver": "ceres.lm",
+  "wall_time_s": 8.5e-05,
+  "x": [9.999999956672443],
+  "x0": [-3.0]
+}
+```
+
+## Contributing
+
+See [AGENTS.md](AGENTS.md) (for people and AI agents alike) and [docs/contributing.md](docs/contributing.md), which also explains the `@claude` bot.
+
+## Licence
+
+[Apache 2.0](LICENSE).

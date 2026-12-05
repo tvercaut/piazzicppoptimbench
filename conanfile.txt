@@ -1,0 +1,14 @@
+[requires]
+# Brings Eigen in transitively (the recipe pins eigen/3.4.0). The Conan Center
+# recipe builds a minimal Ceres: miniglog, Eigen sparse, no SuiteSparse.
+ceres-solver/2.2.0
+nlohmann_json/3.12.0
+cli11/2.7.2
+spdlog/1.17.0
+
+[test_requires]
+doctest/2.5.3
+
+[generators]
+CMakeDeps
+CMakeToolchain

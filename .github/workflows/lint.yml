@@ -1,0 +1,24 @@
+# Adapted from https://github.com/cpplint/GitHub-Action-for-cpplint
+
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cpplint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with:
+        python-version: 3.x
+    # Pinned: an unpinned linter turns an upstream release into a red build on
+    # unchanged code.
+    - run: pip install 'cpplint==2.0.2'
+    - run: cpplint --recursive include src apps tests
