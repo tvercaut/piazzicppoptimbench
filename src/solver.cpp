@@ -1,6 +1,7 @@
 #include "piazzibench/solver.hpp"
 
 #include <array>
+#include <cstddef>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -57,6 +58,16 @@ SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
         problem.name() + ": a start of " + std::to_string(x0.size()) +
         " values for " + std::to_string(problem.n_parameters()) +
         " parameters");
+  }
+  for (std::size_t j = 0; j < x0.size(); ++j) {
+    // false for NaN too
+    const bool inside =
+        x0[j] >= problem.lower()[j] && x0[j] <= problem.upper()[j];
+    if (!inside) {
+      throw std::invalid_argument(problem.name() + ": x0[" +
+                                  std::to_string(j) +
+                                  "] is outside the bounds");
+    }
   }
   // A loop rather than std::ranges::find: std::array's iterator is a pointer
   // with libc++ and a class with MSVC, and no one spelling of its type

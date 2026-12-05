@@ -38,7 +38,9 @@ struct BenchmarkProblem {
   // Where the problem, its bounds and its optimum come from.
   std::string reference;
 
-  [[nodiscard]] const std::string& name() const { return problem->name(); }
+  // Throws std::logic_error when there is no `problem` (a BenchmarkProblem
+  // that get_problem did not make).
+  [[nodiscard]] const std::string& name() const;
 
   // The number of correct digits of a cost, as Ceres Solver counts them:
   // -log10(|2 cost - 2 optimal_cost| / (2 optimal_cost)), with a divisor of 1

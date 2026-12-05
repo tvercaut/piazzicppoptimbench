@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -63,4 +64,23 @@ TEST_CASE("a start of the wrong size is an error") {
   CHECK_THROWS_WITH_AS((void)piazzibench::solve(*problem, "ceres.lm", {}, x0),
                        "toy.hello: a start of 2 values for 1 parameters",
                        std::invalid_argument);
+}
+
+TEST_CASE("a start outside the bounds is an error, for every solver") {
+  // Ceres would refuse it and Ipopt move it inside: the same call would run
+  // different problems.
+  const auto problem = piazzibench::make_hello_world_bounded();  // x <= 5
+  for (const double x0 : {6.0, std::numeric_limits<double>::quiet_NaN()}) {
+    CAPTURE(x0);
+    const std::vector<double> start{x0};
+    for (const auto& solver : piazzibench::available_solvers()) {
+      CAPTURE(solver);
+      CHECK_THROWS_WITH_AS(
+          (void)piazzibench::solve(*problem, solver, {}, start),
+          "toy.hello:bounded: x0[0] is outside the bounds",
+          std::invalid_argument);
+    }
+  }
+  CHECK(piazzibench::solve(*problem, "ceres.lm", {}, std::vector{5.0})
+            .converged);
 }

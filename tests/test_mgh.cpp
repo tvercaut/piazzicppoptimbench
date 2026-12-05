@@ -386,3 +386,9 @@ TEST_CASE("names: aliases take no parameters, unknown names are rejected") {
                        std::invalid_argument);
   CHECK(piazzibench::list_problems("mg").empty());
 }
+
+TEST_CASE("a BenchmarkProblem without a problem has no name") {
+  const piazzibench::BenchmarkProblem empty;
+  CHECK_THROWS_AS((void)empty.name(), std::logic_error);
+  CHECK_THROWS_AS((void)empty.log_relative_error(1.0), std::logic_error);
+}

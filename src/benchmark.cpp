@@ -61,6 +61,13 @@ std::string format_parameters(const ProblemParameters& parameters) {
 
 }  // namespace
 
+const std::string& BenchmarkProblem::name() const {
+  if (!problem) {
+    throw std::logic_error("a BenchmarkProblem without a problem");
+  }
+  return problem->name();
+}
+
 double BenchmarkProblem::log_relative_error(double cost) const {
   if (!optimal_cost) {
     throw std::logic_error("the optimum of " + name() + " is not known");
@@ -89,9 +96,16 @@ BenchmarkProblem get_problem(std::string_view name,
         ": it takes no parameters (get '" + std::string(canonical) +
         "' for another one)");
   }
+  // An alias stands for its target with the parameters it fixes, and those
+  // of the caller: they cannot overlap, since an alias that fixes some
+  // refuses the caller's (above).
+  ProblemParameters merged = parameters;
+  if (fixed != nullptr) {
+    merged.insert(fixed->begin(), fixed->end());
+  }
   for (const auto& entry : registry()) {
     if (entry.name == canonical) {
-      return entry.build(fixed != nullptr ? *fixed : parameters);
+      return entry.build(merged);
     }
   }
   throw std::invalid_argument("unknown benchmark problem '" +
