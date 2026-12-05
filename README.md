@@ -5,7 +5,7 @@
 
 Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org), [Ipopt](https://github.com/coin-or/Ipopt) and other optimisers, with the same problems, scoring and JSON run records.
 
-**Status:** scaffold. The `piazzibench` CLI runs a toy problem with Ceres or Ipopt; the benchmarks are next (see the [roadmap](docs/roadmap.md)).
+**Status:** early. The library has torch-piazzi's 35 Moré-Garbow-Hillstrom problems (`get_problem("mgh.pb12")`, with Gay's bounded variants); the `piazzibench` CLI runs a toy problem with Ceres or Ipopt, and benchmark runs are next (see the [roadmap](docs/roadmap.md)).
 
 ## Building
 

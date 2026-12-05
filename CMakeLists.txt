@@ -49,9 +49,12 @@ configure_file(
   ${CMAKE_CURRENT_BINARY_DIR}/include/piazzibench/config.hpp)
 
 add_library(piazzibench
+  src/benchmark.cpp
   src/ceres_solver.cpp
   src/counting_evaluator.cpp
+  src/mgh.cpp
   src/problem.cpp
+  src/scipy.cpp
   src/solver.cpp
   src/toy_problem.cpp)
 add_library(piazzibench::piazzibench ALIAS piazzibench)
