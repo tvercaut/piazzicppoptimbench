@@ -23,8 +23,9 @@ struct SolverOptions {
 // Minimise `problem` with the named solver, from `x0`, or from the
 // problem's own x0 when `x0` is empty (to run a BenchmarkProblem from its
 // other starts, pass starts[1], ...). Throws std::invalid_argument for an
-// unknown solver, one this build lacks, or an x0 of the wrong size. A start
-// outside the bounds is the solver's to handle, as it would be in Ceres.
+// unknown solver, one this build lacks, or an x0 of the wrong size or
+// outside the bounds: Ceres would refuse such a start and Ipopt would move
+// it, so the solvers would not run the same problem.
 [[nodiscard]] SolveReport solve(const LeastSquaresProblem& problem,
                                 std::string_view solver,
                                 const SolverOptions& options = {},

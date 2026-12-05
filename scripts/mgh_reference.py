@@ -65,7 +65,7 @@ CASES = [(name, {}) for name in benchmark.list_problems("mgh")] + [
     ("mgh.pb35", {"n": 7, "m": 7}),
     ("mgh.pb35", {"n": 8, "m": 8}),
 ]
-BOUNDED = [k for k in range(2, 36) if benchmark._mgh.SPECS[k - 2].gay is not None]
+BOUNDED = [spec.number for spec in benchmark._mgh.SPECS if spec.gay is not None]
 CASES += [(f"mgh.pb{k}", {"bounded": True}) for k in BOUNDED]
 CASES += [("mgh.pb11", {"bounded": True, "m": 99}), ("mgh.pb12", {"bounded": True, "m": 10})]
 
