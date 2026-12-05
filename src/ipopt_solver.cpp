@@ -18,6 +18,7 @@
 #include <IpIpoptApplication.hpp>
 #include <IpSolveStatistics.hpp>
 #include <IpTNLP.hpp>
+#include <IpoptConfig.h>
 
 #include "piazzibench/counting_evaluator.hpp"
 #include "piazzibench/solvers_detail.hpp"
@@ -184,6 +185,8 @@ std::optional<double> initial_cost(const LeastSquaresProblem& problem,
 
 }  // namespace
 
+std::string ipopt_version() { return IPOPT_VERSION; }
+
 SolveReport solve_ipopt_lbfgs(const LeastSquaresProblem& problem,
                               std::span<const double> x0,
                               const SolverOptions& options) {
@@ -192,6 +195,16 @@ SolveReport solve_ipopt_lbfgs(const LeastSquaresProblem& problem,
   report.solver = "ipopt.lbfgs";
   report.x0.assign(x0.begin(), x0.end());
   report.initial_cost = initial_cost(problem, x0);
+
+  // Ceres' stopping rules have no counterpart in Ipopt: running without
+  // them would not be the run that was asked for.
+  if (options.function_tolerance || options.parameter_tolerance ||
+      options.gradient_tolerance) {
+    report.message =
+        "ipopt.lbfgs takes no function, parameter or gradient tolerance "
+        "(Ceres' stopping rules).";
+    return report;
+  }
 
   const Ipopt::SmartPtr<Ipopt::IpoptApplication> app =
       IpoptApplicationFactory();
