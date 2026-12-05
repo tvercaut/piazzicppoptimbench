@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 
 #include <CLI/CLI.hpp>
@@ -46,10 +47,12 @@ int main(int argc, char** argv) {
   if (*hello) {
     const auto problem = piazzibench::make_hello_world(x0);
     const auto report = piazzibench::solve(*problem, solver, options);
+    const double final_cost =
+        report.final_cost.value_or(std::numeric_limits<double>::quiet_NaN());
     spdlog::info("{}: x = [{}] -> [{}] ({} iterations, cost {:.3e}): {}",
                  report.solver, fmt::join(report.x0, ", "),
-                 fmt::join(report.x, ", "), report.iterations,
-                 report.final_cost, report.message);
+                 fmt::join(report.x, ", "), report.iterations, final_cost,
+                 report.message);
 
     const nlohmann::json json = report;
     if (out_path.empty()) {

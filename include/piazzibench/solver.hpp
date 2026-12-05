@@ -11,8 +11,8 @@ namespace piazzibench {
 
 // Options shared by every solver adapter.
 struct SolverOptions {
-  int max_iterations = 100;
-  bool verbose = false;  // print the solver's own progress to stdout
+  int max_iterations = 50;  // as Ceres' max_num_iterations
+  bool verbose = false;     // print the solver's own progress to stdout
 };
 
 // Names of the solvers compiled into this build, e.g. "ceres.lm" and, when

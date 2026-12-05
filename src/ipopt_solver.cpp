@@ -10,7 +10,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -166,11 +165,12 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
   double m_final_cost = 0.0;
 };
 
-// 0.5 * ||r(x0)||^2, evaluated outside the solver's counts.
-double initial_cost(const LeastSquaresProblem& problem) {
+// 0.5 * ||r(x0)||^2, evaluated outside the solver's counts, or nothing if r
+// cannot be evaluated at x0.
+std::optional<double> initial_cost(const LeastSquaresProblem& problem) {
   std::vector<double> r(static_cast<std::size_t>(problem.n_residuals()));
   if (!problem.evaluate(problem.x0(), r)) {
-    return std::numeric_limits<double>::quiet_NaN();
+    return std::nullopt;
   }
   double sum = 0.0;
   for (const double ri : r) {
@@ -195,15 +195,33 @@ SolveReport solve_ipopt_lbfgs(const LeastSquaresProblem& problem,
   // Held, not dereferenced from the temporary: the analyzer cannot see that
   // the application keeps its own reference to the options.
   const Ipopt::SmartPtr<Ipopt::OptionsList> ipopt_options = app->Options();
-  ipopt_options->SetStringValue("hessian_approximation", "limited-memory");
-  ipopt_options->SetIntegerValue("max_iter", options.max_iterations);
+  // Ipopt relaxes every bound slightly (bound_relax_factor) and, since 3.14,
+  // returns its last iterate as is, which can lie just outside the problem's
+  // bounds; honor_original_bounds projects it back, so that the reported x
+  // is feasible. Ipopt's cost is that of the iterate before the projection,
+  // which differs by about the relaxation (1e-8 relative).
+  // A rejected value would leave Ipopt's default in place (3000 iterations
+  // for a negative max_iter, say), so a rejection stops the run instead.
   // sb (suppress banner) hides the copyright banner that Ipopt otherwise
   // prints on its first run, whatever the print level.
-  ipopt_options->SetStringValue("sb", "yes");
-  ipopt_options->SetIntegerValue("print_level", options.verbose ? 5 : 0);
+  const bool options_ok =
+      ipopt_options->SetIntegerValue("print_level", options.verbose ? 5 : 0) &&
+      ipopt_options->SetStringValue("sb", "yes") &&
+      ipopt_options->SetStringValue("hessian_approximation",
+                                    "limited-memory") &&
+      ipopt_options->SetStringValue("honor_original_bounds", "yes") &&
+      ipopt_options->SetIntegerValue("max_iter", options.max_iterations);
+  if (!options_ok) {
+    report.message = "Ipopt rejected the solver options (max_iterations = " +
+                     std::to_string(options.max_iterations) + ").";
+    return report;
+  }
 
   const auto start = std::chrono::steady_clock::now();
-  Ipopt::ApplicationReturnStatus status = app->Initialize();
+  // "" skips Ipopt's params file, which it would otherwise read from the
+  // working directory (ipopt.opt), so that a run depends only on the problem
+  // and the options above.
+  Ipopt::ApplicationReturnStatus status = app->Initialize("");
   // Owned by the SmartPtr, as Ipopt requires.
   auto* tnlp = new LeastSquaresTnlp(problem);
   const Ipopt::SmartPtr<Ipopt::TNLP> tnlp_ptr = tnlp;
@@ -226,8 +244,6 @@ SolveReport solve_ipopt_lbfgs(const LeastSquaresProblem& problem,
   if (!tnlp->x().empty()) {
     report.x = tnlp->x();
     report.final_cost = tnlp->final_cost();
-  } else {
-    report.final_cost = std::numeric_limits<double>::quiet_NaN();
   }
   return report;
 }

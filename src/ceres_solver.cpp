@@ -76,10 +76,16 @@ SolveReport solve_ceres_lm(const LeastSquaresProblem& problem,
   report.problem = problem.name();
   report.solver = "ceres.lm";
   report.x0.assign(x0.begin(), x0.end());
-  report.x = std::move(x);
-  report.initial_cost = summary.initial_cost;
-  report.final_cost = summary.final_cost;
-  report.iterations = static_cast<int>(summary.iterations.size()) - 1;
+  // summary.iterations starts with iteration 0, the starting point. It is
+  // empty when Ceres rejected the problem or the options before evaluating
+  // anything (costs of -1 in the summary): then there is no cost and no
+  // point to report.
+  if (!summary.iterations.empty()) {
+    report.x = std::move(x);
+    report.initial_cost = summary.initial_cost;
+    report.final_cost = summary.final_cost;
+    report.iterations = static_cast<int>(summary.iterations.size()) - 1;
+  }
   report.n_fun = summary.num_residual_evaluations;
   report.n_jac = summary.num_jacobian_evaluations;
   report.converged = summary.termination_type == ceres::CONVERGENCE;

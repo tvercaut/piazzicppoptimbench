@@ -1,5 +1,6 @@
 #include "piazzibench/toy_problem.hpp"
 
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -23,6 +24,13 @@ struct HelloWorldResidual {
 std::unique_ptr<LeastSquaresProblem> make_hello_world(double x0) {
   return std::make_unique<detail::AutoDiffProblem<HelloWorldResidual, 1, 1>>(
       "toy.hello", std::vector<double>{x0});
+}
+
+std::unique_ptr<LeastSquaresProblem> make_hello_world_bounded(double x0) {
+  return std::make_unique<detail::AutoDiffProblem<HelloWorldResidual, 1, 1>>(
+      "toy.hello:bounded", std::vector<double>{x0}, HelloWorldResidual{},
+      std::vector<double>{-std::numeric_limits<double>::infinity()},
+      std::vector<double>{5.0});
 }
 
 }  // namespace piazzibench

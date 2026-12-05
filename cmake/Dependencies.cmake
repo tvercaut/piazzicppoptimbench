@@ -127,11 +127,13 @@ piazzibench_mark_third_party(Ceres::ceres)
 # --- Ipopt (optional) --------------------------------------------------------
 # Prebuilt only: building Ipopt needs autotools, a Fortran compiler (for the
 # MUMPS linear solver) and BLAS/LAPACK, which is not worth doing here. It is
-# found with pkg-config (Homebrew, apt, conda) and, with Visual Studio, taken
-# from the official Windows binaries of the Ipopt release. AUTO uses it when
-# found and skips the ipopt.* solvers otherwise; ON fails when it is missing.
+# found with pkg-config (Homebrew, apt, conda). AUTO uses it when found and
+# skips the ipopt.* solvers otherwise, without downloading anything; ON fails
+# when it is missing, except with Visual Studio, where ON downloads the
+# official Windows binaries of the Ipopt release instead.
 set(PIAZZIBENCH_WITH_IPOPT AUTO CACHE STRING
-    "Ipopt back end: AUTO (when a prebuilt Ipopt is found), ON or OFF")
+    "Ipopt back end: AUTO (use an installed Ipopt if found), ON (required; \
+downloaded with Visual Studio) or OFF")
 set_property(CACHE PIAZZIBENCH_WITH_IPOPT PROPERTY STRINGS AUTO ON OFF)
 set(PIAZZIBENCH_HAS_IPOPT OFF)
 if(NOT PIAZZIBENCH_WITH_IPOPT STREQUAL "OFF")
@@ -146,28 +148,42 @@ if(NOT PIAZZIBENCH_WITH_IPOPT STREQUAL "OFF")
     add_library(piazzibench_ipopt INTERFACE IMPORTED)
     target_link_libraries(piazzibench_ipopt INTERFACE PkgConfig::IPOPT)
     set(PIAZZIBENCH_HAS_IPOPT ON)
-  elseif(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-    # Built with Visual Studio 2022 and the release runtime (/MD), with MUMPS
-    # and the Intel runtime libraries it needs as DLLs.
+  elseif(PIAZZIBENCH_WITH_IPOPT STREQUAL "ON" AND MSVC
+         AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    # Built with Visual Studio 2022, with MUMPS and the Intel runtime
+    # libraries it needs as DLLs, once with the release C++ runtime (/MD) and
+    # once with the debug one (/MDd). The adapter passes std::string to Ipopt,
+    # whose layout differs between the two, so a Debug build must link the
+    # /MDd binaries and every other configuration the /MD ones.
     message(STATUS "Could NOT find Ipopt: Fetching the prebuilt Windows "
                    "binaries")
     set(_ipopt_release 3.14.20)
-    set(_ipopt_zip Ipopt-${_ipopt_release}-win64-msvs2022-md.zip)
+    set(_ipopt_url https://github.com/coin-or/Ipopt/releases/download/releases%2F${_ipopt_release}/Ipopt-${_ipopt_release}-win64-msvs2022)
     FetchContent_Declare(
       ipopt_win64
-      URL https://github.com/coin-or/Ipopt/releases/download/releases%2F${_ipopt_release}/${_ipopt_zip}
+      URL ${_ipopt_url}-md.zip
       URL_HASH SHA256=1fd1de97d3e8e48c298f6ccf5ac91cbfc417b42c61262c08d193fd14117e9098
       DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
-    # No CMakeLists.txt inside: this only downloads and unpacks it.
-    FetchContent_MakeAvailable(ipopt_win64)
+    FetchContent_Declare(
+      ipopt_win64_debug
+      URL ${_ipopt_url}-mdd.zip
+      URL_HASH SHA256=fa11167933d96c122fb07cd148ae4f32fea3b36a9a111eac2c4a327b9b8d8088
+      DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    # No CMakeLists.txt inside: this only downloads and unpacks them.
+    FetchContent_MakeAvailable(ipopt_win64 ipopt_win64_debug)
     add_library(piazzibench_ipopt SHARED IMPORTED)
     set_target_properties(piazzibench_ipopt PROPERTIES
       IMPORTED_LOCATION "${ipopt_win64_SOURCE_DIR}/bin/ipopt-3.dll"
       IMPORTED_IMPLIB "${ipopt_win64_SOURCE_DIR}/lib/ipopt.dll.lib"
+      IMPORTED_LOCATION_DEBUG "${ipopt_win64_debug_SOURCE_DIR}/bin/ipopt-3.dll"
+      IMPORTED_IMPLIB_DEBUG "${ipopt_win64_debug_SOURCE_DIR}/lib/ipopt.dll.lib"
       INTERFACE_INCLUDE_DIRECTORIES "${ipopt_win64_SOURCE_DIR}/include/coin-or")
     # Every DLL that ipopt-3.dll loads, for piazzibench_copy_ipopt_dlls.
     file(GLOB PIAZZIBENCH_IPOPT_DLLS "${ipopt_win64_SOURCE_DIR}/bin/*.dll")
+    file(GLOB PIAZZIBENCH_IPOPT_DLLS_DEBUG
+         "${ipopt_win64_debug_SOURCE_DIR}/bin/*.dll")
     set(PIAZZIBENCH_HAS_IPOPT ON)
   elseif(PIAZZIBENCH_WITH_IPOPT STREQUAL "ON")
     message(FATAL_ERROR "PIAZZIBENCH_WITH_IPOPT is ON but no prebuilt Ipopt "
@@ -177,14 +193,18 @@ if(NOT PIAZZIBENCH_WITH_IPOPT STREQUAL "OFF")
   endif()
 endif()
 
-# Copy the DLLs of the fetched Windows Ipopt next to `target`, so that it runs
-# (and doctest can list its tests) without changing PATH. Elsewhere, Ipopt is
-# found through the usual library search path or rpath and this does nothing.
+# Copy the DLLs of the fetched Windows Ipopt next to `target`, those of the
+# configuration being built, so that it runs (and doctest can list its tests)
+# without changing PATH. Elsewhere, Ipopt is found through the usual library
+# search path or rpath and this does nothing.
 function(piazzibench_copy_ipopt_dlls target)
   if(PIAZZIBENCH_IPOPT_DLLS)
     add_custom_command(TARGET ${target} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PIAZZIBENCH_IPOPT_DLLS}
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              "$<$<CONFIG:Debug>:${PIAZZIBENCH_IPOPT_DLLS_DEBUG}>"
+              "$<$<NOT:$<CONFIG:Debug>>:${PIAZZIBENCH_IPOPT_DLLS}>"
               $<TARGET_FILE_DIR:${target}>
+      COMMAND_EXPAND_LISTS
       VERBATIM)
   endif()
 endfunction()

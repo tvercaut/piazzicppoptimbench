@@ -47,7 +47,7 @@ sudo apt-get install coinor-libipopt-dev pkg-config    # Debian/Ubuntu
 conda install -c conda-forge ipopt                     # conda (any OS)
 ```
 
-With Visual Studio, CMake downloads the official Windows binaries of the Ipopt release instead. `PIAZZIBENCH_WITH_IPOPT` is `AUTO` by default: Ipopt is used when found, and the `ipopt.*` solvers are left out otherwise. Pass `-DPIAZZIBENCH_WITH_IPOPT=ON` to make a missing Ipopt an error, or `OFF` not to look for it.
+`PIAZZIBENCH_WITH_IPOPT` is `AUTO` by default: an installed Ipopt is used when found, and the `ipopt.*` solvers are left out otherwise. Pass `-DPIAZZIBENCH_WITH_IPOPT=ON` to make a missing Ipopt an error, or `OFF` not to look for it. With Visual Studio, `ON` downloads the official Windows binaries of the Ipopt release instead (about 110 MB: one build for Debug and one for the other configurations).
 
 ### With Conan
 
