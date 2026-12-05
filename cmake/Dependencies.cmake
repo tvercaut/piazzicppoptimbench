@@ -124,6 +124,70 @@ else()
 endif()
 piazzibench_mark_third_party(Ceres::ceres)
 
+# --- Ipopt (optional) --------------------------------------------------------
+# Prebuilt only: building Ipopt needs autotools, a Fortran compiler (for the
+# MUMPS linear solver) and BLAS/LAPACK, which is not worth doing here. It is
+# found with pkg-config (Homebrew, apt, conda) and, with Visual Studio, taken
+# from the official Windows binaries of the Ipopt release. AUTO uses it when
+# found and skips the ipopt.* solvers otherwise; ON fails when it is missing.
+set(PIAZZIBENCH_WITH_IPOPT AUTO CACHE STRING
+    "Ipopt back end: AUTO (when a prebuilt Ipopt is found), ON or OFF")
+set_property(CACHE PIAZZIBENCH_WITH_IPOPT PROPERTY STRINGS AUTO ON OFF)
+set(PIAZZIBENCH_HAS_IPOPT OFF)
+if(NOT PIAZZIBENCH_WITH_IPOPT STREQUAL "OFF")
+  # 3.11 is what Ubuntu 24.04 ships; the adapter uses nothing newer.
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(IPOPT QUIET IMPORTED_TARGET ipopt>=3.11)
+  endif()
+  if(IPOPT_FOUND)
+    message(STATUS "Found Ipopt ${IPOPT_VERSION} (pkg-config)")
+    add_library(piazzibench_ipopt INTERFACE IMPORTED)
+    target_link_libraries(piazzibench_ipopt INTERFACE PkgConfig::IPOPT)
+    set(PIAZZIBENCH_HAS_IPOPT ON)
+  elseif(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    # Built with Visual Studio 2022 and the release runtime (/MD), with MUMPS
+    # and the Intel runtime libraries it needs as DLLs.
+    message(STATUS "Could NOT find Ipopt: Fetching the prebuilt Windows "
+                   "binaries")
+    set(_ipopt_release 3.14.20)
+    set(_ipopt_zip Ipopt-${_ipopt_release}-win64-msvs2022-md.zip)
+    FetchContent_Declare(
+      ipopt_win64
+      URL https://github.com/coin-or/Ipopt/releases/download/releases%2F${_ipopt_release}/${_ipopt_zip}
+      URL_HASH SHA256=1fd1de97d3e8e48c298f6ccf5ac91cbfc417b42c61262c08d193fd14117e9098
+      DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    # No CMakeLists.txt inside: this only downloads and unpacks it.
+    FetchContent_MakeAvailable(ipopt_win64)
+    add_library(piazzibench_ipopt SHARED IMPORTED)
+    set_target_properties(piazzibench_ipopt PROPERTIES
+      IMPORTED_LOCATION "${ipopt_win64_SOURCE_DIR}/bin/ipopt-3.dll"
+      IMPORTED_IMPLIB "${ipopt_win64_SOURCE_DIR}/lib/ipopt.dll.lib"
+      INTERFACE_INCLUDE_DIRECTORIES "${ipopt_win64_SOURCE_DIR}/include/coin-or")
+    # Every DLL that ipopt-3.dll loads, for piazzibench_copy_ipopt_dlls.
+    file(GLOB PIAZZIBENCH_IPOPT_DLLS "${ipopt_win64_SOURCE_DIR}/bin/*.dll")
+    set(PIAZZIBENCH_HAS_IPOPT ON)
+  elseif(PIAZZIBENCH_WITH_IPOPT STREQUAL "ON")
+    message(FATAL_ERROR "PIAZZIBENCH_WITH_IPOPT is ON but no prebuilt Ipopt "
+                        "3.11 or later was found by pkg-config (see README)")
+  else()
+    message(STATUS "Could NOT find Ipopt: The ipopt.* solvers are skipped")
+  endif()
+endif()
+
+# Copy the DLLs of the fetched Windows Ipopt next to `target`, so that it runs
+# (and doctest can list its tests) without changing PATH. Elsewhere, Ipopt is
+# found through the usual library search path or rpath and this does nothing.
+function(piazzibench_copy_ipopt_dlls target)
+  if(PIAZZIBENCH_IPOPT_DLLS)
+    add_custom_command(TARGET ${target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PIAZZIBENCH_IPOPT_DLLS}
+              $<TARGET_FILE_DIR:${target}>
+      VERBATIM)
+  endif()
+endfunction()
+
 # --- CLI11, spdlog (command-line applications only) --------------------------
 if(PIAZZIBENCH_BUILD_APPS)
   find_package(CLI11 2.4 QUIET)

@@ -20,6 +20,10 @@ concurrency:
 # - macOS: Homebrew;
 # - Windows: Conan Center binaries (conanfile.txt). They exist for Visual
 #   Studio 2022 (msvc 194), hence windows-2022 rather than windows-latest.
+# Ipopt is never built: apt (3.11 on Ubuntu 24.04), Homebrew, and on Windows
+# the official release binaries, which CMake downloads. Every job passes
+# PIAZZIBENCH_WITH_IPOPT=ON so that a missing Ipopt fails the build instead of
+# silently skipping the ipopt.* solvers and their tests.
 jobs:
   build:
     strategy:
@@ -49,13 +53,14 @@ jobs:
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends \
-          libceres-dev nlohmann-json3-dev libcli11-dev doctest-dev clang-tidy
+          libceres-dev nlohmann-json3-dev libcli11-dev doctest-dev clang-tidy \
+          coinor-libipopt-dev pkg-config
 
     # tbb: the ceres-solver bottle links libtbb without the formula depending
     # on it, so libceres fails to load unless tbb is installed explicitly.
     - name: Install dependencies (macOS)
       if: runner.os == 'macOS'
-      run: brew install ceres-solver tbb nlohmann-json cli11 spdlog doctest
+      run: brew install ceres-solver tbb nlohmann-json cli11 spdlog doctest ipopt
 
     - name: Cache Conan packages (Windows)
       if: runner.os == 'Windows'
@@ -83,10 +88,11 @@ jobs:
       shell: bash
       run: |
         if [ "$RUNNER_OS" = Windows ]; then
-          cmake --preset conan-default -DCLANG_TIDY_EXE=CLANG_TIDY_EXE-NOTFOUND
+          cmake --preset conan-default -DCLANG_TIDY_EXE=CLANG_TIDY_EXE-NOTFOUND \
+            -DPIAZZIBENCH_WITH_IPOPT=ON
         else
           cmake -B build -DCMAKE_BUILD_TYPE=Release \
-            -DUSE_ASAN=${{ matrix.use_asan }}
+            -DUSE_ASAN=${{ matrix.use_asan }} -DPIAZZIBENCH_WITH_IPOPT=ON
         fi
 
     - name: Build

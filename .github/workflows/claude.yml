@@ -102,7 +102,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             cmake libceres-dev nlohmann-json3-dev libcli11-dev doctest-dev clang-tidy \
-            bubblewrap socat
+            coinor-libipopt-dev pkg-config bubblewrap socat
           pipx install 'cpplint==2.0.2'
           # Ubuntu 24.04 restricts the user namespaces bubblewrap needs; the runner VM is discarded after the job.
           if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then

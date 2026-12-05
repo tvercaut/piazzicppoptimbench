@@ -7,11 +7,16 @@ The aim is to run torch-piazzi's MGH and BAL benchmarks in C++ with Ceres and ot
 - CMake project with prebuilt-or-fetched dependencies, the `piazzibench` library and CLI, doctest tests, CI (Ubuntu with clang-tidy and ASan, macOS, Windows, all with prebuilt dependencies), cpplint, and the `@claude` bot.
 - `piazzibench hello`: Ceres' hello world, returning a `SolveReport` as JSON.
 
+## 1b. A generic problem and Ipopt (done)
+
+- `LeastSquaresProblem`: residuals and Jacobian from a single functor templated on the scalar type (Ceres' `Jet` for the derivatives), consumed by every back end; a `CountingEvaluator` that counts `n_fun` and `n_jac` for solvers that do not count their own; `solve(problem, "ceres.lm" | "ipopt.lbfgs")`.
+- Ipopt behind `PIAZZIBENCH_WITH_IPOPT` (prebuilt only, `AUTO` by default), with a limited-memory Hessian approximation: Ipopt gets the cost and its gradient, no Hessian.
+
 ## 2. MGH problems
 
 Port `src/piazzi/benchmark/_mgh.py` of torch-piazzi: the 35 Moré-Garbow-Hillstrom least-squares problems with their three starting points (`x0`, `10 x0`, `100 x0`), Gay's bounds for the ten bounded variants (`mgh.pb3:bounded`, ...), and the known optima.
 
-- A problem interface (number of residuals and parameters, residuals templated on the scalar type so that Ceres' `AutoDiffCostFunction` and other back ends can use it, starting points, bounds, optimum) and a registry by canonical name with torch-piazzi's aliases.
+- Each problem as a `LeastSquaresProblem` (residuals templated on the scalar type, starting points, bounds), plus its known optimum, and a registry by canonical name with torch-piazzi's aliases. Problems whose size is chosen at run time need a dynamic-size counterpart of `detail::AutoDiffProblem`.
 - Scoring in correct digits against the known optimum, as torch-piazzi does (4 digits counts as solved, as in Ceres' own MGH test).
 - Tests: the cost at each starting point and at the optimum, against values printed by torch-piazzi.
 
@@ -29,4 +34,4 @@ Port `src/piazzi/benchmark/_bal.py`: download the problem files into `data/downl
 
 ## 5. Other optimisers
 
-Each behind a `PIAZZIBENCH_WITH_<NAME>` option, found prebuilt or fetched like Ceres; candidates include Eigen's `LevenbergMarquardt`, g2o, GTSAM, Theseus' C++ back end, and NLopt or LBFGS++ for the general minimisers.
+Each behind a `PIAZZIBENCH_WITH_<NAME>` option, found prebuilt or fetched like Ceres (prebuilt only when the build is too heavy, as for Ipopt); Ipopt is in, and candidates include Eigen's `LevenbergMarquardt`, g2o, GTSAM, Theseus' C++ back end, and NLopt or LBFGS++ for the general minimisers.
