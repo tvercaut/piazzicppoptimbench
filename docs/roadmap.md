@@ -12,13 +12,15 @@ The aim is to run torch-piazzi's MGH and BAL benchmarks in C++ with Ceres and ot
 - `LeastSquaresProblem`: residuals and Jacobian from a single functor templated on the scalar type (Ceres' `Jet` for the derivatives), consumed by every back end; a `CountingEvaluator` that counts `n_fun` and `n_jac` for solvers that do not count their own; `solve(problem, "ceres.lm" | "ipopt.lbfgs")`.
 - Ipopt behind `PIAZZIBENCH_WITH_IPOPT` (prebuilt only, `AUTO` by default), with a limited-memory Hessian approximation: Ipopt gets the cost and its gradient, no Hessian.
 
-## 2. MGH problems
+## 2. MGH problems (done)
 
 Port `src/piazzi/benchmark/_mgh.py` of torch-piazzi: the 35 Moré-Garbow-Hillstrom least-squares problems with their three starting points (`x0`, `10 x0`, `100 x0`), Gay's bounds for the ten bounded variants (`mgh.pb3:bounded`, ...), and the known optima.
 
 - Each problem as a `LeastSquaresProblem` (residuals templated on the scalar type, starting points, bounds), plus its known optimum, and a registry by canonical name with torch-piazzi's aliases. Problems whose size is chosen at run time need a dynamic-size counterpart of `detail::AutoDiffProblem`.
 - Scoring in correct digits against the known optimum, as torch-piazzi does (4 digits counts as solved, as in Ceres' own MGH test).
 - Tests: the cost at each starting point and at the optimum, against values printed by torch-piazzi.
+
+Done as `get_problem` / `list_problems` (`benchmark.hpp`), with `scipy.rosen` (problem 1, alias `mgh.pb1`). `detail::AutoDiffProblem` now takes its sizes at run time, with Jets of 8 derivatives seeded in passes, and each problem is an entry of a table (`src/mgh.cpp`) with its residuals as a template lambda. `tests/mgh_reference.hpp`, generated from torch-piazzi by `scripts/mgh_reference.py`, checks 90 variants: sizes, starts, bounds, optima, and |r|^2 and its gradient. Left for step 3: running from `starts[1]` and `starts[2]` (`solve` takes only the problem's `x0`), and Ceres' tolerances in `SolverOptions` (its MGH example sets them to 1e-18).
 
 ## 3. Ceres runs and the benchmark CLI
 

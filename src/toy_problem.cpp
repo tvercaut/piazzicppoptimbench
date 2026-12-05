@@ -2,6 +2,7 @@
 
 #include <limits>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "piazzibench/autodiff_detail.hpp"
@@ -13,22 +14,22 @@ namespace {
 // r(x) = 10 - x
 struct HelloWorldResidual {
   template <typename T>
-  bool operator()(const T* x, T* residual) const {
-    residual[0] = T(10.0) - x[0];
-    return true;
+  void operator()(std::span<const T> x, std::span<T> residual) const {
+    residual[0] = 10.0 - x[0];
   }
 };
+
+using HelloWorld = detail::AutoDiffProblem<HelloWorldResidual>;
 
 }  // namespace
 
 std::unique_ptr<LeastSquaresProblem> make_hello_world(double x0) {
-  return std::make_unique<detail::AutoDiffProblem<HelloWorldResidual, 1, 1>>(
-      "toy.hello", std::vector<double>{x0});
+  return std::make_unique<HelloWorld>("toy.hello", 1, std::vector<double>{x0});
 }
 
 std::unique_ptr<LeastSquaresProblem> make_hello_world_bounded(double x0) {
-  return std::make_unique<detail::AutoDiffProblem<HelloWorldResidual, 1, 1>>(
-      "toy.hello:bounded", std::vector<double>{x0}, HelloWorldResidual{},
+  return std::make_unique<HelloWorld>(
+      "toy.hello:bounded", 1, std::vector<double>{x0}, HelloWorldResidual{},
       std::vector<double>{-std::numeric_limits<double>::infinity()},
       std::vector<double>{5.0});
 }
