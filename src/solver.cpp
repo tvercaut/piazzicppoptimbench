@@ -1,6 +1,5 @@
 #include "piazzibench/solver.hpp"
 
-#include <algorithm>
 #include <array>
 #include <stdexcept>
 #include <string>
@@ -49,16 +48,22 @@ std::vector<std::string> available_solvers() {
 
 SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
                   const SolverOptions& options) {
-  const auto* entry = std::ranges::find(solvers, solver, &SolverEntry::name);
-  if (entry == solvers.end()) {
-    throw std::invalid_argument("Unknown solver: " + std::string(solver));
+  // A loop rather than std::ranges::find: std::array's iterator is a pointer
+  // with libc++ and a class with MSVC, and no one spelling of its type
+  // satisfies both MSVC and clang-tidy's readability-qualified-auto.
+  for (const auto& entry : solvers) {
+    if (entry.name != solver) {
+      continue;
+    }
+    if (entry.adapter == nullptr) {
+      throw std::invalid_argument(
+          "Solver " + std::string(solver) + " is not available: " +
+          "piazzibench was built without it (" + std::string(entry.option) +
+          ")");
+    }
+    return entry.adapter(problem, options);
   }
-  if (entry->adapter == nullptr) {
-    throw std::invalid_argument(
-        "Solver " + std::string(solver) + " is not available: piazzibench " +
-        "was built without it (" + std::string(entry->option) + ")");
-  }
-  return entry->adapter(problem, options);
+  throw std::invalid_argument("Unknown solver: " + std::string(solver));
 }
 
 }  // namespace piazzibench

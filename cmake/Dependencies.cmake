@@ -135,7 +135,8 @@ set(PIAZZIBENCH_WITH_IPOPT AUTO CACHE STRING
 set_property(CACHE PIAZZIBENCH_WITH_IPOPT PROPERTY STRINGS AUTO ON OFF)
 set(PIAZZIBENCH_HAS_IPOPT OFF)
 if(NOT PIAZZIBENCH_WITH_IPOPT STREQUAL "OFF")
-  # 3.11 is what Ubuntu 24.04 ships; the adapter uses nothing newer.
+  # 3.11 is what Ubuntu 24.04 ships (26.04 has 3.14); the adapter uses
+  # nothing newer.
   find_package(PkgConfig QUIET)
   if(PkgConfig_FOUND)
     pkg_check_modules(IPOPT QUIET IMPORTED_TARGET ipopt>=3.11)

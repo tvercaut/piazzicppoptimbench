@@ -20,12 +20,13 @@ cpplint --recursive include src apps tests
 | CLI11 2.4+ | CLI | `cli11` / `libcli11-dev` | `cli11/2.7.2` | `v2.7.2` |
 | spdlog 1.13+ | CLI | `spdlog` / none: Ubuntu 24.04's `libspdlog-dev` is 1.12, which clang rejects in C++23, so it is fetched | `spdlog/1.17.0` | `v1.17.0` |
 | doctest 2.4+ | tests | `doctest` / `doctest-dev` | `doctest/2.5.3` | `v2.5.3` |
+| Ipopt 3.11+ (optional, `PIAZZIBENCH_WITH_IPOPT`) | library | `ipopt` / `coinor-libipopt-dev` (with `pkg-config`) | none | never built; with Visual Studio, the official binaries of release `3.14.20` |
 
 With Conan, `conanfile.txt` provides every dependency (see the README): `conan install` writes CMake package files and presets into `build-conan/`, and the same `find_package` calls pick them up, so `CMakeLists.txt` has no Conan-specific code. Conan Center has prebuilt Ceres binaries for a few compilers only (gcc 13, Apple clang 17, Visual Studio 2022), made against a given revision of the Eigen recipe, which `conanfile.txt` pins; with another compiler `--build=missing` builds Ceres from source once and caches it in `~/.conan2`. Homebrew's `ceres-solver` links `libtbb` without depending on it, so install `tbb` with it. Keep the versions in `conanfile.txt` in step with the pinned releases of `cmake/Dependencies.cmake`.
 
 To check the fallback of an installed dependency, disable its lookup, for example `cmake -B build-fetch -DCMAKE_DISABLE_FIND_PACKAGE_Ceres=ON`. The user package registry (`~/.cmake/packages`) is ignored, so that the build tree of another project is never taken for an install.
 
-clang-tidy runs during the build when CMake finds it (or with `-DCLANG_TIDY_EXE=...`), with warnings as errors; AddressSanitizer is enabled with `-DUSE_ASAN=ON`.
+clang-tidy runs during the build when CMake finds it (or with `-DCLANG_TIDY_EXE=...`), with warnings as errors; AddressSanitizer is enabled with `-DUSE_ASAN=ON`. Ubuntu's Ipopt links the MPI build of MUMPS (OpenMPI, UCX), and a test binary linked with it crashes on start-up under ASan, so CI runs ASan without Ipopt (`-DPIAZZIBENCH_WITH_IPOPT=OFF`).
 
 ## Continuous integration
 
