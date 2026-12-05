@@ -4,7 +4,7 @@ The aim is to run torch-piazzi's MGH and BAL benchmarks in C++ with Ceres and ot
 
 ## 1. Scaffold (done)
 
-- CMake project with prebuilt-or-fetched dependencies, the `piazzibench` library and CLI, doctest tests, CI (Ubuntu with clang-tidy and ASan, macOS, a from-source build), cpplint, and the `@claude` bot.
+- CMake project with prebuilt-or-fetched dependencies, the `piazzibench` library and CLI, doctest tests, CI (Ubuntu with clang-tidy and ASan, macOS, Windows, all with prebuilt dependencies), cpplint, and the `@claude` bot.
 - `piazzibench hello`: Ceres' hello world, returning a `SolveReport` as JSON.
 
 ## 2. MGH problems

@@ -15,13 +15,13 @@ cpplint --recursive include src apps tests
 
 | Dependency | Used by | Prebuilt (Homebrew / apt) | Conan Center | Fetched |
 |---|---|---|---|---|
-| Ceres Solver 2.2 (and Eigen) | library | `ceres-solver` / `libceres-dev` | `ceres-solver/2.2.0` (Eigen `3.4.0`), minimal | `2.2.0` (Eigen `3.4.1`), minimal: miniglog, no SuiteSparse |
+| Ceres Solver 2.2 (and Eigen) | library | `ceres-solver` (with `tbb`) / `libceres-dev` | `ceres-solver/2.2.0` (Eigen `3.4.0`), minimal | `2.2.0` (Eigen `3.4.1`), minimal: miniglog, no SuiteSparse |
 | nlohmann/json 3.11+ | library | `nlohmann-json` / `nlohmann-json3-dev` | `nlohmann_json/3.12.0` | `v3.12.0` |
 | CLI11 2.4+ | CLI | `cli11` / `libcli11-dev` | `cli11/2.7.2` | `v2.7.2` |
-| spdlog 1.12+ | CLI | `spdlog` / `libspdlog-dev` | `spdlog/1.17.0` | `v1.17.0` |
+| spdlog 1.13+ | CLI | `spdlog` / none: Ubuntu 24.04's `libspdlog-dev` is 1.12, which clang rejects in C++23, so it is fetched | `spdlog/1.17.0` | `v1.17.0` |
 | doctest 2.4+ | tests | `doctest` / `doctest-dev` | `doctest/2.5.3` | `v2.5.3` |
 
-With Conan, `conanfile.txt` provides every dependency (see the README): `conan install` writes CMake package files and presets into `build-conan/`, and the same `find_package` calls pick them up, so `CMakeLists.txt` has no Conan-specific code. Conan Center has prebuilt binaries for the common compilers only; with a newer one (Apple clang 21, for example) `--build=missing` builds Ceres and fmt from source once and caches them in `~/.conan2`. Keep the versions in `conanfile.txt` in step with the pinned releases of `cmake/Dependencies.cmake`.
+With Conan, `conanfile.txt` provides every dependency (see the README): `conan install` writes CMake package files and presets into `build-conan/`, and the same `find_package` calls pick them up, so `CMakeLists.txt` has no Conan-specific code. Conan Center has prebuilt Ceres binaries for a few compilers only (gcc 13, Apple clang 17, Visual Studio 2022), made against a given revision of the Eigen recipe, which `conanfile.txt` pins; with another compiler `--build=missing` builds Ceres from source once and caches it in `~/.conan2`. Homebrew's `ceres-solver` links `libtbb` without depending on it, so install `tbb` with it. Keep the versions in `conanfile.txt` in step with the pinned releases of `cmake/Dependencies.cmake`.
 
 To check the fallback of an installed dependency, disable its lookup, for example `cmake -B build-fetch -DCMAKE_DISABLE_FIND_PACKAGE_Ceres=ON`. The user package registry (`~/.cmake/packages`) is ignored, so that the build tree of another project is never taken for an install.
 
@@ -29,7 +29,7 @@ clang-tidy runs during the build when CMake finds it (or with `-DCLANG_TIDY_EXE=
 
 ## Continuous integration
 
-`cmake.yml` builds and tests on Ubuntu (apt packages, clang-tidy, AddressSanitizer) and macOS (Homebrew), on Ubuntu, macOS and Windows with Conan (`conanfile.txt`), and on Ubuntu with nothing installed, so that every dependency is fetched and built. `lint.yml` runs cpplint. Dependabot keeps the GitHub Actions up to date.
+`cmake.yml` builds and tests once per OS, always against prebuilt dependencies: Ubuntu with apt packages, clang-tidy and AddressSanitizer (as the `@claude` bot does), macOS with Homebrew, and Windows (Visual Studio 2022) with Conan. The FetchContent fallbacks are not run in CI; check them locally as above when you change `cmake/Dependencies.cmake`. `lint.yml` runs cpplint. Dependabot keeps the GitHub Actions up to date.
 
 ## The @claude bot
 

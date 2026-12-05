@@ -13,12 +13,15 @@ concurrency:
   group: cmake-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  BUILD_TYPE: RelWithDebInfo
-
+# One build and test run per OS, each against prebuilt dependencies:
+# - Ubuntu: apt packages, with clang-tidy and AddressSanitizer (the same
+#   setup as the @claude bot), except spdlog: Ubuntu's 1.12 is too old
+#   (cmake/Dependencies.cmake), so it is fetched, which takes seconds;
+# - macOS: Homebrew;
+# - Windows: Conan Center binaries (conanfile.txt). They exist for Visual
+#   Studio 2022 (msvc 194), hence windows-2022 rather than windows-latest.
 jobs:
-  # Prebuilt dependencies from the system package manager: the usual setup.
-  prebuilt:
+  build:
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +29,8 @@ jobs:
         - os: ubuntu-latest
           use_asan: ON
         - os: macos-latest
+          use_asan: OFF
+        - os: windows-2022
           use_asan: OFF
     runs-on: ${{ matrix.os }}
 
@@ -44,95 +49,48 @@ jobs:
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends \
-          libceres-dev nlohmann-json3-dev libcli11-dev libspdlog-dev \
-          doctest-dev clang-tidy
+          libceres-dev nlohmann-json3-dev libcli11-dev doctest-dev clang-tidy
 
+    # tbb: the ceres-solver bottle links libtbb without the formula depending
+    # on it, so libceres fails to load unless tbb is installed explicitly.
     - name: Install dependencies (macOS)
       if: runner.os == 'macOS'
-      run: brew install ceres-solver nlohmann-json cli11 spdlog doctest
+      run: brew install ceres-solver tbb nlohmann-json cli11 spdlog doctest
+
+    - name: Cache Conan packages (Windows)
+      if: runner.os == 'Windows'
+      uses: actions/cache@v6
+      with:
+        path: ~/.conan2/p
+        key: conan-${{ matrix.os }}-${{ hashFiles('conanfile.txt') }}
+
+    - name: Install dependencies (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        python -m pip install conan==2.35.0
+        conan profile detect --force
+        conan install . --output-folder=build --build=missing \
+          -s build_type=Release -s compiler.cppstd=23
 
     - name: Enable clang-tidy problem matcher
       if: runner.os == 'Linux'
       run: echo "::add-matcher::.github/clang-tidy-matcher.json"
 
+    # clang-tidy runs on Ubuntu only: the Windows image has an LLVM install
+    # that CMake would otherwise pick up and run against MSVC flags.
     - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DUSE_ASAN=${{ matrix.use_asan }}
-
-    - name: Build
-      run: cmake --build build --config ${{ env.BUILD_TYPE }} -j 4
-
-    - name: Test
-      run: ctest --test-dir build -C ${{ env.BUILD_TYPE }} --output-on-failure
-
-    - name: Run the CLI
-      run: ./build/apps/piazzibench hello --x0 -3
-
-  # Dependencies from Conan Center (conanfile.txt). Conan downloads prebuilt
-  # binaries when Conan Center has them for the runner's compiler and builds
-  # the others; the package cache is kept between runs.
-  conan:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - uses: actions/setup-python@v7
-      with:
-        python-version: '3.x'
-
-    - name: Install CMake 4.4 and Conan
-      run: python -m pip install cmake==4.4.0 conan==2.35.0
-
-    - name: Cache Conan packages
-      uses: actions/cache@v6
-      with:
-        path: ~/.conan2/p
-        key: conan-${{ runner.os }}-${{ hashFiles('conanfile.txt') }}
-
-    - name: Install dependencies
       shell: bash
       run: |
-        conan profile detect --force
-        conan install . --output-folder=build-conan --build=missing \
-          -s build_type=Release -s compiler.cppstd=23
-
-    # Visual Studio is a multi-config generator, for which Conan names the
-    # configure preset conan-default; the build and test presets are
-    # conan-release everywhere.
-    - name: Configure CMake
-      run: cmake --preset ${{ runner.os == 'Windows' && 'conan-default' || 'conan-release' }}
+        if [ "$RUNNER_OS" = Windows ]; then
+          cmake --preset conan-default -DCLANG_TIDY_EXE=CLANG_TIDY_EXE-NOTFOUND
+        else
+          cmake -B build -DCMAKE_BUILD_TYPE=Release \
+            -DUSE_ASAN=${{ matrix.use_asan }}
+        fi
 
     - name: Build
-      run: cmake --build --preset conan-release -j 4
+      run: cmake --build build --config Release -j 4
 
     - name: Test
-      run: ctest --preset conan-release --output-on-failure
-
-  # Nothing installed: every dependency (Ceres and Eigen included) is fetched
-  # and built, as on a fresh machine. This guards the FetchContent fallbacks
-  # of cmake/Dependencies.cmake.
-  from-source:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v7
-
-    - uses: actions/setup-python@v7
-      with:
-        python-version: '3.x'
-
-    - name: Install CMake 4.4
-      run: python -m pip install cmake==4.4.0
-
-    - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build build -j 4
-
-    - name: Test
-      run: ctest --test-dir build --output-on-failure
+      run: ctest --test-dir build -C Release --output-on-failure

@@ -28,7 +28,7 @@ ctest --test-dir build --output-on-failure
 cpplint --recursive include src apps tests
 ```
 
-Use the out-of-tree build directory `build/` (or `build-<name>/`), or `build-conan/` with Conan (see the README), which `.gitignore` excludes; never commit build products. Configuring picks up `clang-tidy` when it is on the `PATH` (or pass `-DCLANG_TIDY_EXE=/path/to/clang-tidy`, for example Homebrew's `/opt/homebrew/opt/llvm/bin/clang-tidy`), and its findings are errors: build with it at least once before opening a PR. CI builds on Ubuntu (with clang-tidy and AddressSanitizer) and macOS against prebuilt dependencies, on Ubuntu, macOS and Windows with Conan, and on Ubuntu with every dependency fetched and built from source; all of it must pass before a PR is merged.
+Use the out-of-tree build directory `build/` (or `build-<name>/`), or `build-conan/` with Conan (see the README), which `.gitignore` excludes; never commit build products. Configuring picks up `clang-tidy` when it is on the `PATH` (or pass `-DCLANG_TIDY_EXE=/path/to/clang-tidy`, for example Homebrew's `/opt/homebrew/opt/llvm/bin/clang-tidy`), and its findings are errors: build with it at least once before opening a PR. CI builds and tests once on each of Ubuntu (apt, with clang-tidy and AddressSanitizer), macOS (Homebrew) and Windows (Conan), all against prebuilt dependencies, and all of it must pass before a PR is merged. It does not run the FetchContent fallbacks: after changing `cmake/Dependencies.cmake`, check them locally (`docs/contributing.md`).
 
 ## Code
 
@@ -61,8 +61,9 @@ Maintainers can mention `@claude` in an issue or a PR to have Claude work on it 
 
 ## Git and pull requests
 
-- One branch and one PR per change, against `main`. Do not commit to `main` directly, force-push a shared branch or rewrite published history.
+- One branch and one PR per change, against `main`. Do not commit to `main` directly.
 - Commit messages explain why, not only what; a bug fix says what went wrong and how it showed.
 - Keep commits focused; do not mix unrelated refactoring into a fix.
+- **Rebase rather than merge.** Bring a branch up to date with `git rebase origin/main`, not by merging `main` into it, and tidy its commits (squash fix-ups, reword, reorder) with a rebase before asking for review. Rewriting your own branch is fine: push it with `git push --force-with-lease`. Never rewrite `main`, and do not force-push a branch someone else is working on without agreeing it with them first.
 - **Stay inside the repository folder.** Do not create files or folders outside it (no sibling folders in the parent directory). When you need a second checkout, make it a git worktree in `local_sandbox/` (`git worktree add local_sandbox/<name> <branch>`), and put other throwaway material (clones of torch-piazzi, test data, extra build trees) there too. Never switch branches, stash or reset in a checkout that another session may be using: use a worktree instead.
-- PRs are merged with a merge commit once CI is green and review comments are addressed.
+- PRs are merged once CI is green and review comments are addressed: rebased onto `main` ("Rebase and merge") when their commits stand on their own, squashed when they are a single change with a messy history, with a merge commit when the series is worth keeping together.

@@ -12,12 +12,14 @@ Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH
 Requires CMake 3.28 or later and a C++23 compiler. Dependencies ([Ceres Solver](http://ceres-solver.org) and Eigen, [CLI11](https://github.com/CLIUtils/CLI11), [nlohmann/json](https://github.com/nlohmann/json), [spdlog](https://github.com/gabime/spdlog) and [doctest](https://github.com/doctest/doctest)) are taken from a prebuilt install when CMake finds one, and fetched and built otherwise. Building Ceres from source takes several minutes and gives a minimal build (no SuiteSparse), so install it prebuilt:
 
 ```bash
-brew install ceres-solver nlohmann-json cli11 spdlog doctest   # macOS
+brew install ceres-solver tbb nlohmann-json cli11 spdlog doctest   # macOS
 ```
 
 ```bash
-sudo apt-get install libceres-dev nlohmann-json3-dev libcli11-dev libspdlog-dev doctest-dev   # Debian/Ubuntu
+sudo apt-get install libceres-dev nlohmann-json3-dev libcli11-dev doctest-dev   # Debian/Ubuntu
 ```
+
+(Ubuntu 24.04's spdlog is too old for C++23 with clang, so spdlog is fetched there; it builds in seconds.)
 
 Then:
 

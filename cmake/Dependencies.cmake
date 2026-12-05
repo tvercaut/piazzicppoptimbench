@@ -141,7 +141,10 @@ if(PIAZZIBENCH_BUILD_APPS)
     FetchContent_MakeAvailable(cli11_proj)
   endif()
 
-  find_package(spdlog 1.12 QUIET)
+  # 1.13 is the first release on fmt 10. Older ones (Ubuntu 24.04 has 1.12 on
+  # fmt 9) fail to compile with clang in C++23, clang-tidy included: fmt 9's
+  # compile-time format strings are rejected as not constant expressions.
+  find_package(spdlog 1.13 QUIET)
   if(spdlog_FOUND)
     message(STATUS "Found spdlog: ${spdlog_DIR}")
   else()
