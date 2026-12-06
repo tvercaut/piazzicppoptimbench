@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 
 #include "piazzibench/benchmark.hpp"
+#include "piazzibench/problem.hpp"
 #include "piazzibench/solver.hpp"
 #include "piazzibench/version.hpp"
 
@@ -79,6 +80,9 @@ void to_json(nlohmann::json& json, const BenchmarkRun& run) {
       {"problem", run.problem},
       {"canonical_name", report.problem},
       {"solver", run.solver},
+      {"parameters", run.parameters},
+      {"nvar", run.nvar},
+      {"ncon", 0},
       {"start", run.start},
       {"settings", settings_json(run.options)},
       {"status", run.status},
@@ -91,6 +95,9 @@ void to_json(nlohmann::json& json, const BenchmarkRun& run) {
       {"iter", report.iterations},
       {"n_fun", report.n_fun},
       {"n_jac", report.n_jac},
+      {"n_system", report.n_jac},
+      {"n_fun_grad", 0},
+      {"system_cost", run.system_cost},
       {"elapsed_time", report.wall_time_s},
       {"x0", report.x0},
       {"x", report.x},
@@ -106,12 +113,15 @@ BenchmarkRun run_benchmark(std::string_view name,
       .solver = std::string(solver),
       .start = start,
       .options = options,
+      .parameters = problem.parameters,
   };
   const std::vector<double>& x0 = problem.starts.at(start);
   run.report.problem = problem.name();
   run.report.solver = solver;
   run.report.x0 = x0;
   try {
+    // throws for a parameter block that its manifold does not allow
+    run.nvar = problem.problem->tangent_size();
     // supports_bounds throws, as solve would, for a solver this build lacks
     if (problem.problem->has_bounds() && !supports_bounds(solver)) {
       run.status = "unsupported";
@@ -123,6 +133,7 @@ BenchmarkRun run_benchmark(std::string_view name,
       run.message = "solver does not support residual blocks or manifolds";
       return run;
     }
+    run.system_cost = system_cost(*problem.problem);
     run.report = solve(*problem.problem, solver, options, x0);
   } catch (const std::exception& error) {
     run.status = "exception";
@@ -153,6 +164,24 @@ BenchmarkRun run_benchmark(std::string_view name,
     run.status = "unknown";
   }
   return run;
+}
+
+double system_cost(const LeastSquaresProblem& problem) {
+  const ResidualBlocks* blocks = problem.blocks();
+  if (blocks == nullptr) {
+    return 1.0 + problem.tangent_size();
+  }
+  const auto layouts = blocks->parameter_blocks();
+  int most = 0;
+  for (int block = 0; block < blocks->n_blocks(); ++block) {
+    int seen = 0;
+    for (const int index : blocks->block_parameters(block)) {
+      const auto& layout = layouts[static_cast<std::size_t>(index)];
+      seen += tangent_size(layout.manifold, layout.size);
+    }
+    most = std::max(most, seen);
+  }
+  return 1.0 + most;
 }
 
 double best_known_digits(const BenchmarkProblem& problem, double cost) {

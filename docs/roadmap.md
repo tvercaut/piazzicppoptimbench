@@ -38,6 +38,12 @@ Port `src/piazzi/benchmark/_bal.py`: the problem files in `data/downloads/` (lis
 
 Done as the eight `bal.*` problems of torch-piazzi 235c2c0 (`src/bal.cpp`), each a `LeastSquaresProblem` that also describes itself as residual blocks (`ResidualBlocks`): one block of 2 residuals per observation, over the pose (16 values on SE(3), `Manifold::se3_left`, torch-piazzi's `SE3(side="left")`), the intrinsics and the point. Ceres gets one residual block per observation, an `AutoDiffManifold` per pose and `SPARSE_SCHUR` with the points eliminated first; its own counts of evaluations stay n_fun and n_jac. Runs are scored against the best known cost (12 digits at or below it), and `--bal-settings` gives torch-piazzi's budget of 100 iterations. The files are not downloaded on first use: CMake cannot decompress a bare `.bz2`, so they stay compressed and are read with libbz2, and `scripts/download_bal.cmake` downloads them. `tests/bal_reference.hpp` (from `scripts/bal_reference.py`) checks a tiny BAL problem (residuals, gradient), SE(3)'s plus and minus, and each problem's sizes and starting cost; `tests/test_bal_benchmark.cpp` is the slow regression test against `tests/bal_baseline.json`. Left: `ITERATIVE_SCHUR` as another solver, and Ceres' multithreading (runs use one thread).
 
+## 4b. Benchmark pages (in progress)
+
+Publish the runs on GitHub Pages as torch-piazzi publishes its own (its Benchmarks page, https://cai4cai.ml/torch-piazzi/benchmark-reports.html).
+
+Done: the report rows carry what torch-piazzi's renderer requires (`n_system`, `n_fun_grad`, `system_cost`, `parameters`, `nvar`), `piazzibench run --runner`, torch-piazzi's `report.js` vendored unchanged, `scripts/build_site.py` (a port of its `_report.py` and its `benchmark-reports` directive) building one panel per report of `docs/benchmarks/`, and `.github/workflows/pages.yml`, which deploys them from `main`. Next: a BAL report in the archive, and one page that sets a piazzibench report beside torch-piazzi's archived report of the same problems (solver names prefixed by project, profiles over the cases both ran), so that Ceres and piazzi's solvers are compared in one profile.
+
 ## 5. Other optimisers
 
 Each behind a `PIAZZIBENCH_WITH_<NAME>` option, found prebuilt or fetched like Ceres (prebuilt only when the build is too heavy, as for Ipopt); Ipopt is in, and candidates include Eigen's `LevenbergMarquardt`, g2o, GTSAM, Theseus' C++ back end, and NLopt or LBFGS++ for the general minimisers.

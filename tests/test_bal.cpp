@@ -333,6 +333,12 @@ TEST_CASE("solvers without residual blocks refuse a bundle adjustment") {
   }
 }
 
+TEST_CASE("a Jacobian of a bundle adjustment costs 1 + 12 residuals") {
+  // A residual block sees a pose (6 degrees of freedom on SE(3)), the
+  // intrinsics (3) and a point (3): torch-piazzi's observation_tangent_size.
+  CHECK(piazzibench::system_cost(*tiny_problem()) == 13.0);
+}
+
 TEST_CASE("a dense problem has no blocks and no manifold") {
   const auto pb = piazzibench::get_problem("mgh.pb12");
   CHECK(pb.problem->blocks() == nullptr);

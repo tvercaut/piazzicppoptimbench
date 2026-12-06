@@ -42,7 +42,8 @@ bool write_json(const std::string& path, const nlohmann::json& json) {
 }
 
 // What `run` records about itself, to repeat or compare a run.
-nlohmann::json run_metadata(int argc, char** argv) {
+nlohmann::json run_metadata(int argc, char** argv,
+                            const std::string& runner) {
   std::string command = "piazzibench";
   for (const char* arg :
        std::span(argv, static_cast<std::size_t>(argc)).subspan(1)) {
@@ -52,6 +53,7 @@ nlohmann::json run_metadata(int argc, char** argv) {
   const auto now = std::chrono::floor<std::chrono::seconds>(
       std::chrono::system_clock::now());
   return {
+      {"runner", runner},
       {"command", command},
       {"date", fmt::format("{:%Y-%m-%dT%H:%M:%SZ}", now)},
       {"system", {{"cores", std::thread::hardware_concurrency()}}},
@@ -99,6 +101,7 @@ int main(int argc, char** argv) {
   piazzibench::BenchmarkSelection selection;
   std::optional<int> max_iterations;
   std::string report_path;
+  std::string runner = "local";
   run->add_option("-p,--problem", selection.problems,
                   "Problem name, alias or pattern such as 'mgh.*' "
                   "(repeatable)")
@@ -118,6 +121,11 @@ int main(int argc, char** argv) {
                 "torch-piazzi's BAL settings: 100 iterations")
       ->excludes(mgh);
   run->add_option("-o,--out", report_path, "The JSON report")->required();
+  run->add_option("--runner", runner,
+                  "A label for the machine and build, such as "
+                  "'macos-arm64', which names the report on the "
+                  "benchmark pages")
+      ->capture_default_str();
 
   CLI11_PARSE(app, argc, argv);
 
@@ -147,7 +155,7 @@ int main(int argc, char** argv) {
     nlohmann::json report;
     try {
       report = piazzibench::run_benchmarks(
-          selection, run_metadata(argc, argv),
+          selection, run_metadata(argc, argv, runner),
           [&report_path](const nlohmann::json& partial) {
             if (!write_json(report_path, partial)) {
               throw std::runtime_error("cannot write " + report_path);

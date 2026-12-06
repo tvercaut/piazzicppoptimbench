@@ -90,7 +90,7 @@ cmake -P scripts/download_bal.cmake
 
 A BAL problem reaches Ceres as one residual block per observation, with each camera pose on SE(3) (a Ceres manifold, as torch-piazzi's `SE3(side="left")`), and the trust-region methods solve it with the Schur complement (`SPARSE_SCHUR`, the points eliminated first). Its runs are scored against the best known cost, as in torch-piazzi. Ipopt and Ceres' BFGS, which would need dense matrices of the size of the problem, report it as unsupported.
 
-`run` takes problems and solvers by name or pattern (`-p` and `-s`, repeatable; every solver by default), runs each from its first three starts (`x0`, `10 x0` and `100 x0` for MGH; `--start` picks others) and writes a report with one row per run: the cost reached, its correct digits against the known optimum (4 count as solved, as in Ceres' MGH example), the evaluations by kind and why the run stopped. `--mgh-settings` uses the settings of Ceres' MGH example (tolerances at 1e-18, 1000 iterations, 5000 for the line searches); `--max-iter` overrides the budget. The run of `hello` above prints:
+`run` takes problems and solvers by name or pattern (`-p` and `-s`, repeatable; every solver by default), runs each from its first three starts (`x0`, `10 x0` and `100 x0` for MGH; `--start` picks others) and writes a report with one row per run: the cost reached, its correct digits against the known optimum (4 count as solved, as in Ceres' MGH example), the evaluations by kind and why the run stopped. `--mgh-settings` uses the settings of Ceres' MGH example (tolerances at 1e-18, 1000 iterations, 5000 for the line searches); `--max-iter` overrides the budget, and `--runner` labels the machine in the report. The run of `hello` above prints:
 
 ```json
 {
@@ -108,6 +108,10 @@ A BAL problem reaches Ceres as one residual block per observation, with each cam
   "x0": [-3.0]
 }
 ```
+
+## Benchmark pages
+
+The archived runs are published at <https://tvercaut.github.io/piazzicppoptimbench/>, drawn with torch-piazzi's own report script so that they read like its [Benchmarks page](https://cai4cai.ml/torch-piazzi/benchmark-reports.html): which solver solves which problem, at what cost, and performance and data profiles. The reports are committed in [docs/benchmarks/](docs/benchmarks/README.md), which says how to archive a run and look at the pages locally (`python3 scripts/build_site.py --out _site`).
 
 ## Contributing
 

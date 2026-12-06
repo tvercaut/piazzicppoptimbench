@@ -53,3 +53,12 @@ if(PIAZZIBENCH_SLOW_TESTS)
       SKIP_REGULAR_EXPRESSION "BAL data not available")
   endforeach()
 endif()
+
+# scripts/build_site.py, which builds the benchmark pages (Python's
+# unittest; Python is only needed for this and the pages' CI job).
+find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME build_site.unit
+           COMMAND Python3::Interpreter
+                   ${CMAKE_CURRENT_SOURCE_DIR}/test_build_site.py)
+endif()

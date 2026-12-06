@@ -81,3 +81,6 @@ data/downloads/
 .idea/
 .DS_Store
 __pycache__/
+
+# Benchmark pages built locally (scripts/build_site.py)
+_site/
