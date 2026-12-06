@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/benchmark.hpp"
 #include "piazzibench/runner.hpp"
 #include "piazzibench/solver.hpp"
@@ -107,7 +107,7 @@ TEST_CASE("a run that throws is an exception, with its message") {
   CHECK_FALSE(run.solved);
   // a solver this build lacks is an exception too, also on a bounded problem
   for (const char* name : {"mgh.pb3", "mgh.pb3:bounded"}) {
-    CAPTURE(std::string(name));
+    CAPTURE(name);
     const auto unknown =
         run_benchmark(name, get_problem(name), 0, "nope.nope", {});
     CHECK(unknown.status == "exception");

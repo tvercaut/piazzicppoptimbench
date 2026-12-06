@@ -25,9 +25,9 @@
 #include <string>
 #include <string_view>
 
-#include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/benchmark.hpp"
 #include "piazzibench/runner.hpp"
 

@@ -19,9 +19,9 @@
 #include <string_view>
 #include <vector>
 
-#include <doctest/doctest.h>
 #include <nlohmann/json.hpp>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "bal_reference.hpp"  // NOLINT(build/include_subdir): generated
 #include "piazzibench/bal_detail.hpp"
 #include "piazzibench/benchmark.hpp"

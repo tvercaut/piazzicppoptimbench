@@ -12,8 +12,8 @@
 #include <utility>
 #include <vector>
 
-#include <doctest/doctest.h>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "mgh_reference.hpp"  // NOLINT(build/include_subdir): generated
 #include "piazzibench/benchmark.hpp"
 #include "piazzibench/runner.hpp"

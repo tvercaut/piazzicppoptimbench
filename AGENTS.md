@@ -49,6 +49,7 @@ Use the out-of-tree build directory `build/` (or `build-<name>/`), or `build-con
 - Tolerances must be reachable: a Ceres run that stops on its parameter tolerance (relative step below `1e-8` by default) gives about eight digits, not machine precision.
 - Compare with torch-piazzi where it has a value: starting costs, known optima, and (once the benchmark runs) the digits and evaluation counts of its baselines (`tests/mgh_baseline.json`, `tests/bal_baseline.json` there).
 - The benchmark runs themselves are regression tests against a stored baseline, as in torch-piazzi: a solved run must stay solved and not use many more evaluations. Slow runs get a CTest label (`slow`, or `very_slow`) and stay out of the default `ctest` run: they are registered only with `-DPIAZZIBENCH_SLOW_TESTS=ON` (BAL: `tests/test_bal_benchmark.cpp`) and run with `ctest -L '^slow$'` or `ctest -L very_slow` (`-L slow`, a regular expression, runs both).
+- A check inside a loop over solvers, problems or starts `CAPTURE`s the case, so that a failure says which one failed. Test files include `piazzibench_doctest.hpp` rather than `<doctest/doctest.h>`: it prints a `const char*` as text, where doctest would print an address.
 - A test that needs a downloaded file (a BAL problem) prints `BAL data not available` when it is missing, which CTest reports as skipped; never let it pass silently or fail.
 
 ## Running as the GitHub bot
