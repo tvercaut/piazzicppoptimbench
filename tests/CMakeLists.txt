@@ -62,3 +62,13 @@ if(Python3_Interpreter_FOUND)
            COMMAND Python3::Interpreter
                    ${CMAKE_CURRENT_SOURCE_DIR}/test_build_site.py)
 endif()
+
+# The x0 and x of the rows of `piazzibench run` (--keep-x, --no-x), through
+# the command-line tool; skipped without the BAL files.
+if(Python3_Interpreter_FOUND AND TARGET piazzibench_cli)
+  add_test(NAME cli.run.keep_x
+           COMMAND Python3::Interpreter
+                   ${CMAKE_CURRENT_SOURCE_DIR}/test_cli_keep_x.py
+                   $<TARGET_FILE:piazzibench_cli>)
+  set_tests_properties(cli.run.keep_x PROPERTIES SKIP_RETURN_CODE 77)
+endif()

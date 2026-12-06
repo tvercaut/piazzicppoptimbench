@@ -68,6 +68,10 @@ if(BUILD_TESTING)
   set_tests_properties(cli.run.bal_missing PROPERTIES
     ENVIRONMENT "PIAZZIBENCH_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/no_data"
     PASS_REGULAR_EXPRESSION "solved 3 of 3 runs.*scripts/download_bal.cmake")
+  add_test(NAME cli.run.keep_x_excludes_no_x
+           COMMAND piazzibench_cli run -p mgh.pb4 --keep-x --no-x
+                   -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run_keep_no_x.json)
+  set_tests_properties(cli.run.keep_x_excludes_no_x PROPERTIES WILL_FAIL TRUE)
   if(PIAZZIBENCH_HAS_IPOPT)
     add_test(NAME cli.hello.ipopt
              COMMAND piazzibench_cli hello --x0 -3 --solver ipopt.lbfgs)

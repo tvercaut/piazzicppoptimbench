@@ -41,6 +41,10 @@ struct BenchmarkProblem {
   ProblemParameters parameters{};
   // Where the problem, its bounds and its optimum come from.
   std::string reference{};
+  // Whether x has so many values (tens of thousands or more: a bundle
+  // adjustment) that a report leaves the start and the point reached out of
+  // its rows unless asked to keep them (BenchmarkSelection::keep_x).
+  bool large_parameters = false;
 
   // Throws std::logic_error when there is no `problem` (a BenchmarkProblem
   // that get_problem did not make).
