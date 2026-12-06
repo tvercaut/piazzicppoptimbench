@@ -124,6 +124,40 @@ else()
 endif()
 piazzibench_mark_third_party(Ceres::ceres)
 
+# --- bzip2 -------------------------------------------------------------------
+# For the BAL files, which BAL distributes compressed with bzip2 (and CMake
+# cannot decompress: file(ARCHIVE_EXTRACT) only takes archives, not a bare
+# .bz2 stream). Prebuilt in the macOS SDK, apt (libbz2-dev) and Conan; the
+# fallback builds the library from the release's sources, which have no
+# CMake build of their own.
+find_package(BZip2 QUIET)
+if(BZip2_FOUND)
+  message(STATUS "Found BZip2: ${BZIP2_LIBRARIES}")
+else()
+  message(STATUS "Could NOT find BZip2: Fetching it")
+  enable_language(C)
+  FetchContent_Declare(
+    bzip2
+    URL https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz
+    URL_HASH SHA256=ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SYSTEM
+  )
+  FetchContent_MakeAvailable(bzip2)
+  add_library(piazzibench_bz2 STATIC
+    ${bzip2_SOURCE_DIR}/blocksort.c
+    ${bzip2_SOURCE_DIR}/bzlib.c
+    ${bzip2_SOURCE_DIR}/compress.c
+    ${bzip2_SOURCE_DIR}/crctable.c
+    ${bzip2_SOURCE_DIR}/decompress.c
+    ${bzip2_SOURCE_DIR}/huffman.c
+    ${bzip2_SOURCE_DIR}/randtable.c)
+  target_include_directories(piazzibench_bz2 SYSTEM PUBLIC ${bzip2_SOURCE_DIR})
+  set_target_properties(piazzibench_bz2 PROPERTIES
+    C_CLANG_TIDY "" C_INCLUDE_WHAT_YOU_USE "")
+  add_library(BZip2::BZip2 ALIAS piazzibench_bz2)
+endif()
+
 # --- Ipopt (optional) --------------------------------------------------------
 # Prebuilt only: building Ipopt needs autotools, a Fortran compiler (for the
 # MUMPS linear solver) and BLAS/LAPACK, which is not worth doing here. It is

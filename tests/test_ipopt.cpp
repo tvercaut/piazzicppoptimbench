@@ -5,8 +5,8 @@
 #include <filesystem>
 #include <fstream>
 
-#include <doctest/doctest.h>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/solver.hpp"
 #include "piazzibench/toy_problem.hpp"
 

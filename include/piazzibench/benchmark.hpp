@@ -33,6 +33,10 @@ struct BenchmarkProblem {
   std::optional<std::vector<double>> x_star;
   // The known minimum of the cost 0.5 * |r|^2 within the bounds.
   std::optional<double> optimal_cost;
+  // For a problem without a certified minimum (a bundle adjustment), the
+  // lowest cost known from its start, as torch-piazzi's
+  // metadata["best_known_cost"]: runs are scored against it.
+  std::optional<double> best_known_cost;
   // The parameters the problem was built with, defaults included.
   ProblemParameters parameters;
   // Where the problem, its bounds and its optimum come from.
@@ -50,11 +54,13 @@ struct BenchmarkProblem {
 };
 
 // The problem with this canonical name or alias, such as "mgh.pb12",
-// "mgh.pb12:bounded" (Gay's bounded variant) or "mgh.pb1" (an alias of
-// "scipy.rosen" with n = 2), with the given parameters and the defaults of
-// the problem for the others. Throws std::invalid_argument for an unknown
-// name, a parameter that the problem does not have or a value it does not
-// allow, or parameters given to an alias that fixes them.
+// "mgh.pb12:bounded" (Gay's bounded variant), "mgh.pb1" (an alias of
+// "scipy.rosen" with n = 2) or "bal.ladybug_49", with the given parameters
+// and the defaults of the problem for the others. Throws
+// std::invalid_argument for an unknown name, a parameter that the problem
+// does not have or a value it does not allow, or parameters given to an
+// alias that fixes them; std::runtime_error when the data file of the
+// problem (BAL) is missing or cannot be read.
 [[nodiscard]] BenchmarkProblem get_problem(
     std::string_view name, const ProblemParameters& parameters = {});
 
@@ -64,7 +70,7 @@ struct ProblemListing {
   std::vector<std::string> aliases;
 };
 
-// The problems of a family ("mgh", "scipy"), or all of them for an empty
+// The problems of a family ("mgh", "scipy", "bal"), or all of them for an empty
 // family, in order. A problem is in a family when its canonical name or one
 // of its aliases is: "scipy.rosen" is in "mgh" through "mgh.pb1". The
 // bounded variants are listed under their own names ("mgh.pb3:bounded").

@@ -24,6 +24,7 @@ struct SolverEntry {
   std::string_view name;
   Adapter adapter;  // null when this build lacks the back end
   bool bounds;      // whether it takes bounds
+  bool blocks;      // whether it takes residual blocks and manifolds
   std::string_view option;  // CMake option that enables it, if optional
 };
 
@@ -49,16 +50,21 @@ using M = detail::CeresMethod;
 // Every solver, compiled in or not, so that asking for a missing one says
 // how to get it rather than that it does not exist.
 constexpr std::array solvers{
-    SolverEntry{"ceres.lm", &ceres<M::levenberg_marquardt>, true, ""},
-    SolverEntry{"ceres.dogleg", &ceres<M::dogleg>, true, ""},
-    SolverEntry{"ceres.dogleg-subspace", &ceres<M::subspace_dogleg>, true, ""},
-    SolverEntry{"ceres.lbfgs", &ceres<M::lbfgs>, false, ""},
-    SolverEntry{"ceres.bfgs", &ceres<M::bfgs>, false, ""},
-    SolverEntry{"ceres.ncg", &ceres<M::nonlinear_cg>, false, ""},
+    // name, adapter, bounds, residual blocks, CMake option
+    SolverEntry{"ceres.lm", &ceres<M::levenberg_marquardt>, true, true, ""},
+    SolverEntry{"ceres.dogleg", &ceres<M::dogleg>, true, true, ""},
+    SolverEntry{
+        "ceres.dogleg-subspace", &ceres<M::subspace_dogleg>, true, true, "",
+    },
+    SolverEntry{"ceres.lbfgs", &ceres<M::lbfgs>, false, true, ""},
+    // BFGS keeps a dense n x n approximation of the inverse Hessian: 4.7 GB
+    // for the smallest BAL problem.
+    SolverEntry{"ceres.bfgs", &ceres<M::bfgs>, false, false, ""},
+    SolverEntry{"ceres.ncg", &ceres<M::nonlinear_cg>, false, true, ""},
 #if PIAZZIBENCH_HAS_IPOPT
-    SolverEntry{"ipopt.lbfgs", &ipopt_lbfgs, true, with_ipopt},
+    SolverEntry{"ipopt.lbfgs", &ipopt_lbfgs, true, false, with_ipopt},
 #else
-    SolverEntry{"ipopt.lbfgs", nullptr, true, with_ipopt},
+    SolverEntry{"ipopt.lbfgs", nullptr, true, false, with_ipopt},
 #endif
 };
 
@@ -97,6 +103,8 @@ std::vector<std::string> available_solvers() {
 
 bool supports_bounds(std::string_view solver) { return find(solver).bounds; }
 
+bool supports_blocks(std::string_view solver) { return find(solver).blocks; }
+
 std::map<std::string, std::string> solver_versions() {
   std::map<std::string, std::string> versions;
   versions.emplace("ceres", detail::ceres_version());
@@ -113,6 +121,11 @@ SolveReport solve(const LeastSquaresProblem& problem, std::string_view solver,
     throw std::invalid_argument(std::string(solver) +
                                 " does not take bounds, which " +
                                 problem.name() + " has");
+  }
+  if (problem.blocks() != nullptr && !entry.blocks) {
+    throw std::invalid_argument(
+        std::string(solver) + " does not take residual blocks or manifolds, " +
+        "which " + problem.name() + " has");
   }
   if (x0.empty()) {
     x0 = problem.x0();

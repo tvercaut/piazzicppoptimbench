@@ -4,8 +4,8 @@
 #include <thread>
 #include <vector>
 
-#include <doctest/doctest.h>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/shared_override_detail.hpp"
 
 using piazzibench::detail::SharedOverride;

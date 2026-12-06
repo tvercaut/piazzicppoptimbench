@@ -5,18 +5,18 @@
 
 Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org), [Ipopt](https://github.com/coin-or/Ipopt) and other optimisers, with the same problems, scoring and JSON run records.
 
-**Status:** early. The library has torch-piazzi's 35 Moré-Garbow-Hillstrom problems (`get_problem("mgh.pb12")`, with Gay's bounded variants), and `piazzibench run` runs them with Ceres' trust-region and line-search methods or Ipopt and writes a JSON report in torch-piazzi's format. A stored baseline and the BAL problems are next (see the [roadmap](docs/roadmap.md)).
+**Status:** early. The library has torch-piazzi's 35 Moré-Garbow-Hillstrom problems (`get_problem("mgh.pb12")`, with Gay's bounded variants) and its eight BAL bundle adjustment problems (`get_problem("bal.ladybug_49")`, on SE(3)), and `piazzibench run` runs them with Ceres' trust-region and line-search methods or Ipopt and writes a JSON report in torch-piazzi's format. A stored baseline for MGH is next (see the [roadmap](docs/roadmap.md)).
 
 ## Building
 
-Requires CMake 3.28 or later and a C++23 compiler. Dependencies ([Ceres Solver](http://ceres-solver.org) and Eigen, [CLI11](https://github.com/CLIUtils/CLI11), [nlohmann/json](https://github.com/nlohmann/json), [spdlog](https://github.com/gabime/spdlog) and [doctest](https://github.com/doctest/doctest)) are taken from a prebuilt install when CMake finds one, and fetched and built otherwise. Building Ceres from source takes several minutes and gives a minimal build (no SuiteSparse), so install it prebuilt:
+Requires CMake 3.28 or later and a C++23 compiler. Dependencies ([Ceres Solver](http://ceres-solver.org) and Eigen, [bzip2](https://sourceware.org/bzip2/) (in the macOS SDK), [CLI11](https://github.com/CLIUtils/CLI11), [nlohmann/json](https://github.com/nlohmann/json), [spdlog](https://github.com/gabime/spdlog) and [doctest](https://github.com/doctest/doctest)) are taken from a prebuilt install when CMake finds one, and fetched and built otherwise. Building Ceres from source takes several minutes and gives a minimal build (no SuiteSparse), so install it prebuilt:
 
 ```bash
 brew install ceres-solver tbb nlohmann-json cli11 spdlog doctest   # macOS
 ```
 
 ```bash
-sudo apt-get install libceres-dev nlohmann-json3-dev libcli11-dev doctest-dev   # Debian/Ubuntu
+sudo apt-get install libceres-dev libbz2-dev nlohmann-json3-dev libcli11-dev doctest-dev   # Debian/Ubuntu
 ```
 
 (Ubuntu 24.04's spdlog is too old for C++23 with clang, so spdlog is fetched there; it builds in seconds.)
@@ -28,6 +28,8 @@ cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
+
+The tests on BAL's own problems use their files when they are downloaded (see below) and are skipped otherwise. The BAL regression benchmark against `tests/bal_baseline.json` is slow, so it is built only with `-DPIAZZIBENCH_SLOW_TESTS=ON`, and run with `ctest --test-dir build -L '^slow$'` (under a minute) or `-L very_slow` (the three large problems, a few minutes); `-L slow` alone, a regular expression, runs both.
 
 A prebuilt install elsewhere (conda, vcpkg, your own) is found through `-DCMAKE_PREFIX_PATH=...`.
 
@@ -78,6 +80,15 @@ To run the benchmark problems, and list them and the solvers:
 ./build/apps/piazzibench list solvers
 ./build/apps/piazzibench run -p 'mgh.*' -s 'ceres.*' --mgh-settings -o mgh.json
 ```
+
+The BAL problems need their files, which git does not track: download them first into `data/downloads/` (see [data/README.md](data/README.md)), then run them with torch-piazzi's BAL settings (100 iterations):
+
+```bash
+cmake -P scripts/download_bal.cmake
+./build/apps/piazzibench run -p 'bal.*' -s ceres.lm -s ceres.dogleg --bal-settings -o bal.json
+```
+
+A BAL problem reaches Ceres as one residual block per observation, with each camera pose on SE(3) (a Ceres manifold, as torch-piazzi's `SE3(side="left")`), and the trust-region methods solve it with the Schur complement (`SPARSE_SCHUR`, the points eliminated first). Its runs are scored against the best known cost, as in torch-piazzi. Ipopt and Ceres' BFGS, which would need dense matrices of the size of the problem, report it as unsupported.
 
 `run` takes problems and solvers by name or pattern (`-p` and `-s`, repeatable; every solver by default), runs each from its first three starts (`x0`, `10 x0` and `100 x0` for MGH; `--start` picks others) and writes a report with one row per run: the cost reached, its correct digits against the known optimum (4 count as solved, as in Ceres' MGH example), the evaluations by kind and why the run stopped. `--mgh-settings` uses the settings of Ceres' MGH example (tolerances at 1e-18, 1000 iterations, 5000 for the line searches); `--max-iter` overrides the budget. The run of `hello` above prints:
 

@@ -1,5 +1,6 @@
 add_executable(piazzibench_tests
   test_main.cpp
+  test_bal.cpp
   test_counting_evaluator.cpp
   test_mgh.cpp
   test_runner.cpp
@@ -22,4 +23,33 @@ else()
   list(APPEND CMAKE_MODULE_PATH "${doctest_DIR}")
 endif()
 include(doctest)
-doctest_discover_tests(piazzibench_tests)
+# A test that needs the BAL files and finds none says so, and is reported as
+# skipped rather than passed.
+doctest_discover_tests(piazzibench_tests
+  PROPERTIES SKIP_REGULAR_EXPRESSION "BAL data not available")
+
+# The BAL regression benchmark (test_bal_benchmark.cpp): a few minutes for
+# the slow tier and much longer for the very slow one, so built only on
+# request, and run by label: ctest -L '^slow$', ctest -L very_slow (-L slow,
+# a regular expression, runs both).
+if(PIAZZIBENCH_SLOW_TESTS)
+  add_executable(piazzibench_bal_benchmark test_main.cpp test_bal_benchmark.cpp)
+  target_link_libraries(piazzibench_bal_benchmark
+    PRIVATE piazzibench::piazzibench doctest::doctest)
+  target_compile_definitions(piazzibench_bal_benchmark PRIVATE
+    PIAZZIBENCH_BAL_BASELINE="${CMAKE_CURRENT_SOURCE_DIR}/bal_baseline.json")
+  piazzibench_copy_ipopt_dlls(piazzibench_bal_benchmark)
+  foreach(problem IN ITEMS ladybug_49 ladybug_73 trafalgar_21 trafalgar_50
+                           dubrovnik_16 dubrovnik_88 ladybug_138 venice_52)
+    if(problem MATCHES "^(dubrovnik_88|ladybug_138|venice_52)$")
+      set(tier very_slow)
+    else()
+      set(tier slow)
+    endif()
+    add_test(NAME bal_benchmark.${problem}
+             COMMAND piazzibench_bal_benchmark --test-case=bal.${problem})
+    set_tests_properties(bal_benchmark.${problem} PROPERTIES
+      LABELS ${tier}
+      SKIP_REGULAR_EXPRESSION "BAL data not available")
+  endforeach()
+endif()

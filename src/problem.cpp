@@ -4,10 +4,13 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "piazzibench/blocks_detail.hpp"
 
 namespace piazzibench {
 
@@ -29,6 +32,20 @@ std::vector<double> bounds_or(std::vector<double> bounds, std::size_t n,
 
 }  // namespace
 
+int tangent_size(Manifold manifold, int ambient_size) {
+  switch (manifold) {
+    case Manifold::euclidean:
+      return ambient_size;
+    case Manifold::se3_left:
+      if (ambient_size != 16) {
+        throw std::invalid_argument("an SE(3) block has 16 values, not " +
+                                    std::to_string(ambient_size));
+      }
+      return 6;
+  }
+  throw std::invalid_argument("unknown manifold");
+}
+
 LeastSquaresProblem::LeastSquaresProblem(std::string name, int n_residuals,
                                          std::vector<double> x0,
                                          std::vector<double> lower,
@@ -48,6 +65,27 @@ bool LeastSquaresProblem::has_bounds() const {
          std::ranges::any_of(m_upper, [](double u) { return u < inf; });
 }
 
+bool LeastSquaresProblem::has_manifold() const {
+  const ResidualBlocks* structure = blocks();
+  return structure != nullptr &&
+         std::ranges::any_of(structure->parameter_blocks(),
+                             [](const ParameterBlockLayout& block) {
+                               return block.manifold != Manifold::euclidean;
+                             });
+}
+
+int LeastSquaresProblem::tangent_size() const {
+  const ResidualBlocks* structure = blocks();
+  if (structure == nullptr) {
+    return n_parameters();
+  }
+  int size = 0;
+  for (const ParameterBlockLayout& block : structure->parameter_blocks()) {
+    size += piazzibench::tangent_size(block.manifold, block.size);
+  }
+  return size;
+}
+
 bool LeastSquaresProblem::evaluate(std::span<const double> x,
                                    std::span<double> residuals,
                                    std::span<double> jacobian) const {
@@ -59,5 +97,61 @@ bool LeastSquaresProblem::evaluate(std::span<const double> x,
   }
   return do_evaluate(x, residuals, jacobian);
 }
+
+namespace detail {
+
+bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
+                     std::span<double> residuals, std::span<double> jacobian) {
+  const std::span<const ParameterBlockLayout> parameter_blocks =
+      blocks.parameter_blocks();
+  const std::size_t n = x.size();
+  std::ranges::fill(jacobian, 0.0);
+  std::vector<const double*> parameters;
+  std::vector<double*> jacobians;
+  std::vector<std::vector<double>> block_jacobians;
+  std::size_t row = 0;
+  for (int b = 0; b < blocks.n_blocks(); ++b) {
+    const auto m = static_cast<std::size_t>(blocks.block_size(b));
+    const std::span<const int> indices = blocks.block_parameters(b);
+    parameters.clear();
+    jacobians.clear();
+    block_jacobians.resize(indices.size());
+    for (std::size_t k = 0; k < indices.size(); ++k) {
+      const ParameterBlockLayout& block =
+          parameter_blocks[static_cast<std::size_t>(indices[k])];
+      parameters.push_back(&x[static_cast<std::size_t>(block.offset)]);
+      block_jacobians[k].resize(m * static_cast<std::size_t>(block.size));
+      jacobians.push_back(block_jacobians[k].data());
+    }
+    if (row + m > residuals.size()) {
+      throw std::invalid_argument("residual blocks: too many residuals");
+    }
+    if (!blocks.evaluate(b, parameters, residuals.subspan(row, m),
+                         jacobian.empty() ? std::span<double* const>()
+                                          : std::span(jacobians))) {
+      return false;
+    }
+    for (std::size_t k = 0; k < indices.size() && !jacobian.empty(); ++k) {
+      const ParameterBlockLayout& block =
+          parameter_blocks[static_cast<std::size_t>(indices[k])];
+      const auto size = static_cast<std::size_t>(block.size);
+      const auto offset = static_cast<std::size_t>(block.offset);
+      for (std::size_t i = 0; i < m; ++i) {
+        for (std::size_t j = 0; j < size; ++j) {
+          // += : a block may see the same parameter block twice
+          jacobian[((row + i) * n) + offset + j] +=
+              block_jacobians[k][(i * size) + j];
+        }
+      }
+    }
+    row += m;
+  }
+  if (row != residuals.size()) {
+    throw std::invalid_argument("residual blocks: too few residuals");
+  }
+  return true;
+}
+
+}  // namespace detail
 
 }  // namespace piazzibench

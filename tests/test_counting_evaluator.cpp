@@ -1,8 +1,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include <doctest/doctest.h>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/counting_evaluator.hpp"
 #include "piazzibench/toy_problem.hpp"
 

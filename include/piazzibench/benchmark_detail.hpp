@@ -29,6 +29,10 @@ struct RegisteredProblem {
 // (src/mgh.cpp). Problem 1 is the alias "mgh.pb1" of "scipy.rosen".
 [[nodiscard]] std::vector<RegisteredProblem> mgh_problems();
 
+// "bal.ladybug_49", ...: bundle adjustment in the large (src/bal.cpp). The
+// data files are read when a problem is built, not when it is listed.
+[[nodiscard]] std::vector<RegisteredProblem> bal_problems();
+
 // `given` completed with `defaults`. Throws std::invalid_argument, naming
 // the problem, when `given` has a parameter that `defaults` has not.
 [[nodiscard]] ProblemParameters with_defaults(

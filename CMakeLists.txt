@@ -21,6 +21,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON CACHE BOOL
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(PIAZZIBENCH_BUILD_APPS "Build the command-line applications" ON)
+option(PIAZZIBENCH_SLOW_TESTS
+       "Build the slow benchmark regression tests (ctest -L slow)" OFF)
 include(CTest)
 
 # Third-party dependencies: each one is taken from a prebuilt install when
@@ -49,6 +51,7 @@ configure_file(
   ${CMAKE_CURRENT_BINARY_DIR}/include/piazzibench/config.hpp)
 
 add_library(piazzibench
+  src/bal.cpp
   src/benchmark.cpp
   src/ceres_solver.cpp
   src/counting_evaluator.cpp
@@ -71,7 +74,18 @@ target_include_directories(
 target_compile_features(piazzibench PUBLIC cxx_std_23)
 target_link_libraries(piazzibench
   PUBLIC nlohmann_json::nlohmann_json
-  PRIVATE Ceres::ceres)
+  PRIVATE Ceres::ceres BZip2::BZip2)
+# Where the BAL files are read from unless PIAZZIBENCH_DATA_DIR says
+# otherwise (data/README.md).
+set(PIAZZIBENCH_DEFAULT_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/downloads"
+    CACHE PATH "Default folder of the downloaded datasets")
+target_compile_definitions(piazzibench PRIVATE
+  PIAZZIBENCH_DEFAULT_DATA_DIR="${PIAZZIBENCH_DEFAULT_DATA_DIR}")
+# bzlib.h includes windows.h on Windows, whose min and max macros break
+# std::numeric_limits<int>::max() and std::min in the sources after it.
+if(WIN32)
+  target_compile_definitions(piazzibench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 
 if(PIAZZIBENCH_BUILD_APPS)
   add_subdirectory(apps)

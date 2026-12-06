@@ -12,8 +12,8 @@
 #include <utility>
 #include <vector>
 
-#include <doctest/doctest.h>
 
+#include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "mgh_reference.hpp"  // NOLINT(build/include_subdir): generated
 #include "piazzibench/benchmark.hpp"
 #include "piazzibench/runner.hpp"
@@ -80,7 +80,9 @@ TEST_CASE("the MGH set is complete, with problem 1 under scipy.rosen") {
   CHECK(get_problem("mgh.pb1").name() == "scipy.rosen");
   CHECK(get_problem("mgh.pb1").parameters == ProblemParameters{{"n", 2}});
   CHECK(piazzibench::list_problems("scipy").size() == 1);
-  CHECK(piazzibench::list_problems().size() == expected.size());
+  // every family: MGH (with scipy.rosen) and BAL
+  CHECK(piazzibench::list_problems().size() ==
+        expected.size() + piazzibench::list_problems("bal").size());
 }
 
 TEST_CASE("every problem is torch-piazzi's") {

@@ -26,6 +26,14 @@ inline constexpr int report_schema_version = 1;
 // Ceres' MGH example and torch-piazzi count them.
 inline constexpr double solved_digits = 4.0;
 
+// The digits of a cost at or below the best known one (torch-piazzi's
+// MAX_COST_DIGITS).
+inline constexpr double max_cost_digits = 12.0;
+
+// torch-piazzi's iteration budget of the BAL regression benchmark
+// (BAL_BUDGET).
+inline constexpr int bal_budget = 100;
+
 // One run: a solver on a problem from one of its starts, scored.
 struct BenchmarkRun {
   std::string problem;  // the name asked for: "mgh.pb1", not "scipy.rosen"
@@ -36,12 +44,14 @@ struct BenchmarkRun {
   // Why the run ended, as in torch-piazzi: "converged" (the solver says
   // so), "max_iter" (out of iterations), "non_finite" (the final cost is
   // not finite), "unknown" (anything else, such as a solver that returned
-  // no point), "unsupported" (the solver takes no bounds and the problem has
-  // some) or "exception" (the run threw; `message` says why).
+  // no point), "unsupported" (the solver takes no bounds, or no residual
+  // blocks, and the problem has some) or "exception" (the run threw;
+  // `message` says why).
   std::string status;
   std::string message;
   // Correct digits of the final cost against the known optimum (see
-  // BenchmarkProblem::log_relative_error), when both are known and finite.
+  // BenchmarkProblem::log_relative_error), or against the best known cost
+  // (best_known_digits), when both are known and finite.
   std::optional<double> digits;
   bool solved = false;  // digits >= solved_digits
 };
@@ -59,6 +69,19 @@ void to_json(nlohmann::json& json, const BenchmarkRun& run);
                                          std::size_t start,
                                          std::string_view solver,
                                          const SolverOptions& options);
+
+// The correct digits of `cost` against problem.best_known_cost, as
+// torch-piazzi's best_known_digits: -log10((cost - best) / best), between 0
+// and max_cost_digits, and max_cost_digits for a cost at or below the best
+// known one (a better local minimum, not a wrong answer); 0 for a cost that
+// is not finite. Throws std::logic_error if the problem has no best known
+// cost.
+[[nodiscard]] double best_known_digits(const BenchmarkProblem& problem,
+                                       double cost);
+
+// The options of a solver in the BAL regression benchmark, as torch-piazzi's
+// BAL_SOLVERS: bal_budget iterations, Ceres' default tolerances.
+[[nodiscard]] SolverOptions bal_settings(std::string_view solver);
 
 // The options of a solver in the MGH regression benchmark, as Ceres' MGH
 // example runs it (examples/more_garbow_hillstrom.cc): every tolerance at
@@ -88,14 +111,16 @@ struct BenchmarkSelection {
   std::vector<std::size_t> starts;
   std::optional<int> max_iterations;  // overrides the settings' budget
   bool mgh_settings = false;          // mgh_settings(solver) for each solver
+  bool bal_settings = false;          // bal_settings(solver) for each solver
 };
 
 // Runs a selection and returns its report, as torch-piazzi's: schema
 // version, "run" metadata (versions, settings, and what `metadata` adds),
-// "problems", "runs" and "failures" (problems that could not be run).
-// `checkpoint`, if given, gets the report so far after each problem, to
-// keep what has run. Throws std::invalid_argument when a pattern matches
-// nothing, or a start or the budget is invalid.
+// "problems", "runs" and "failures" (problems that could not be run, such
+// as a BAL problem whose file is missing). `checkpoint`, if given, gets the
+// report so far after each problem, to keep what has run. Throws
+// std::invalid_argument when a pattern matches nothing, a start or the
+// budget is invalid, or both settings are asked for.
 [[nodiscard]] nlohmann::json run_benchmarks(
     const BenchmarkSelection& selection, const nlohmann::json& metadata = {},
     const std::function<void(const nlohmann::json&)>& checkpoint = {});

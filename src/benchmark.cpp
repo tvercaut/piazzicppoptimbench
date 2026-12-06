@@ -40,6 +40,7 @@ const std::vector<detail::RegisteredProblem>& registry() {
   static const std::vector<detail::RegisteredProblem> list = [] {
     auto problems = detail::scipy_problems();
     std::ranges::move(detail::mgh_problems(), std::back_inserter(problems));
+    std::ranges::move(detail::bal_problems(), std::back_inserter(problems));
     return problems;
   }();
   return list;

@@ -41,6 +41,18 @@ if(BUILD_TESTING)
            COMMAND piazzibench_cli run -p nope.*
                    -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run_nope.json)
   set_tests_properties(cli.run.unknown_problem PROPERTIES WILL_FAIL TRUE)
+  add_test(NAME cli.list.bal COMMAND piazzibench_cli list problems --family bal)
+  set_tests_properties(cli.list.bal PROPERTIES
+    PASS_REGULAR_EXPRESSION "bal.ladybug_49\nbal.ladybug_73.*bal.venice_52")
+  # Without its file a BAL problem is a failure of the run, which says how
+  # to download it, and the other problems still run.
+  add_test(NAME cli.run.bal_missing
+           COMMAND piazzibench_cli run -p bal.ladybug_49 -p mgh.pb4
+                   -s ceres.lm
+                   -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run_bal_missing.json)
+  set_tests_properties(cli.run.bal_missing PROPERTIES
+    ENVIRONMENT "PIAZZIBENCH_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR}/no_data"
+    PASS_REGULAR_EXPRESSION "solved 3 of 3 runs.*scripts/download_bal.cmake")
   if(PIAZZIBENCH_HAS_IPOPT)
     add_test(NAME cli.hello.ipopt
              COMMAND piazzibench_cli hello --x0 -3 --solver ipopt.lbfgs)
