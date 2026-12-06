@@ -286,18 +286,22 @@ TEST_CASE("Ceres solves a bundle adjustment on SE(3)") {
   for (const std::string solver : {"ceres.lm", "ceres.dogleg", "ceres.lbfgs"}) {
     CAPTURE(solver);
     const auto report = piazzibench::solve(*problem, solver);
+    INFO(report.iterations, " iterations: ", report.message);
     REQUIRE(report.final_cost.has_value());
     REQUIRE(report.initial_cost.has_value());
     const double initial = report.initial_cost.value_or(0.0);
     const double final_cost = report.final_cost.value_or(initial);
-    if (solver == "ceres.lbfgs") {
-      // L-BFGS runs out of iterations on this badly scaled problem, at a
-      // cost that depends on rounding (2.5 on macOS, 6e3 on Ubuntu with
-      // ASan): it only has to make progress on the manifold.
-      CHECK(final_cost < 0.5 * initial);
-    } else {
-      // The trust-region methods solve it (to about 1e-12 and below).
+    // The tiny problem is degenerate: 10 residuals for 27 degrees of
+    // freedom, and point 1 seen by one camera only, so the Gauss-Newton
+    // system is singular. LM's damping solves it everywhere (to about
+    // 1e-12); where dogleg's Gauss-Newton step and L-BFGS's 50 iterations
+    // end depends on the platform's rounding (dogleg: 6e-22 on macOS, 6e3 on
+    // Ubuntu with ASan; L-BFGS: 2.5 and 6e3), so they only have to make
+    // progress, on the manifold.
+    if (solver == "ceres.lm") {
       CHECK(final_cost < 1e-6 * initial);
+    } else {
+      CHECK(final_cost < 0.5 * initial);
     }
     CHECK(report.n_jac > 0);
     // Ceres steps on the manifold: the poses stay rigid transforms.

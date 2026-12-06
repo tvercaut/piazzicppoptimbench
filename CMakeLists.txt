@@ -81,6 +81,11 @@ set(PIAZZIBENCH_DEFAULT_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/downloads"
     CACHE PATH "Default folder of the downloaded datasets")
 target_compile_definitions(piazzibench PRIVATE
   PIAZZIBENCH_DEFAULT_DATA_DIR="${PIAZZIBENCH_DEFAULT_DATA_DIR}")
+# bzlib.h includes windows.h on Windows, whose min and max macros break
+# std::numeric_limits<int>::max() and std::min in the sources after it.
+if(WIN32)
+  target_compile_definitions(piazzibench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 
 if(PIAZZIBENCH_BUILD_APPS)
   add_subdirectory(apps)
