@@ -165,8 +165,10 @@ int main(int argc, char** argv) {
     for (const auto& row : report["runs"]) {
       solved += row["solved"].get<bool>() ? 1 : 0;
     }
+    // Flushed before the failures are logged: spdlog writes to the console
+    // directly on Windows, past std::cout's buffer, and would come first.
     std::cout << "solved " << solved << " of " << report["runs"].size()
-              << " runs; report in " << report_path << '\n';
+              << " runs; report in " << report_path << '\n' << std::flush;
     for (const auto& failure : report["failures"]) {
       spdlog::error("{}", failure["message"].get<std::string>());
     }

@@ -142,7 +142,7 @@ class CeresProblem {
   void add_blocks(const ResidualBlocks& blocks, std::vector<double>& x) {
     const auto parameter_blocks = blocks.parameter_blocks();
     std::vector<double*> pointers;
-    for (const ParameterBlock& block : parameter_blocks) {
+    for (const ParameterBlockLayout& block : parameter_blocks) {
       double* values = &x[static_cast<std::size_t>(block.offset)];
       m_problem.AddParameterBlock(values, block.size, manifold(block));
       m_blocks.emplace_back(static_cast<std::size_t>(block.offset),
@@ -163,7 +163,7 @@ class CeresProblem {
     }
   }
 
-  ceres::Manifold* manifold(const ParameterBlock& block) {
+  ceres::Manifold* manifold(const ParameterBlockLayout& block) {
     switch (block.manifold) {
       case Manifold::euclidean:
         return nullptr;

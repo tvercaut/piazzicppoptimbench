@@ -25,7 +25,7 @@ enum class Manifold : std::uint8_t {
 
 // A block of parameters: x[offset], ..., x[offset + size - 1], on a
 // manifold.
-struct ParameterBlock {
+struct ParameterBlockLayout {
   int offset = 0;
   int size = 0;  // ambient size
   Manifold manifold = Manifold::euclidean;
@@ -48,7 +48,7 @@ class ResidualBlocks {
   ResidualBlocks& operator=(const ResidualBlocks&) = delete;
   ResidualBlocks& operator=(ResidualBlocks&&) = delete;
 
-  [[nodiscard]] virtual std::span<const ParameterBlock> parameter_blocks()
+  [[nodiscard]] virtual std::span<const ParameterBlockLayout> parameter_blocks()
       const = 0;
   [[nodiscard]] virtual int n_blocks() const = 0;
   // The number of residuals of block `block`.

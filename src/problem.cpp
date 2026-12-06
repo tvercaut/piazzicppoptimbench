@@ -69,7 +69,7 @@ bool LeastSquaresProblem::has_manifold() const {
   const ResidualBlocks* structure = blocks();
   return structure != nullptr &&
          std::ranges::any_of(structure->parameter_blocks(),
-                             [](const ParameterBlock& block) {
+                             [](const ParameterBlockLayout& block) {
                                return block.manifold != Manifold::euclidean;
                              });
 }
@@ -80,7 +80,7 @@ int LeastSquaresProblem::tangent_size() const {
     return n_parameters();
   }
   int size = 0;
-  for (const ParameterBlock& block : structure->parameter_blocks()) {
+  for (const ParameterBlockLayout& block : structure->parameter_blocks()) {
     size += piazzibench::tangent_size(block.manifold, block.size);
   }
   return size;
@@ -102,7 +102,7 @@ namespace detail {
 
 bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
                      std::span<double> residuals, std::span<double> jacobian) {
-  const std::span<const ParameterBlock> parameter_blocks =
+  const std::span<const ParameterBlockLayout> parameter_blocks =
       blocks.parameter_blocks();
   const std::size_t n = x.size();
   std::ranges::fill(jacobian, 0.0);
@@ -117,7 +117,7 @@ bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
     jacobians.clear();
     block_jacobians.resize(indices.size());
     for (std::size_t k = 0; k < indices.size(); ++k) {
-      const ParameterBlock& block =
+      const ParameterBlockLayout& block =
           parameter_blocks[static_cast<std::size_t>(indices[k])];
       parameters.push_back(&x[static_cast<std::size_t>(block.offset)]);
       block_jacobians[k].resize(m * static_cast<std::size_t>(block.size));
@@ -132,7 +132,7 @@ bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
       return false;
     }
     for (std::size_t k = 0; k < indices.size() && !jacobian.empty(); ++k) {
-      const ParameterBlock& block =
+      const ParameterBlockLayout& block =
           parameter_blocks[static_cast<std::size_t>(indices[k])];
       const auto size = static_cast<std::size_t>(block.size);
       const auto offset = static_cast<std::size_t>(block.offset);

@@ -135,7 +135,7 @@ class BalProblem final : public LeastSquaresProblem, public ResidualBlocks {
 
   [[nodiscard]] const ResidualBlocks* blocks() const override { return this; }
 
-  [[nodiscard]] std::span<const ParameterBlock> parameter_blocks()
+  [[nodiscard]] std::span<const ParameterBlockLayout> parameter_blocks()
       const override {
     return m_parameter_blocks;
   }
@@ -222,7 +222,7 @@ class BalProblem final : public LeastSquaresProblem, public ResidualBlocks {
 
   int m_n_cameras;
   std::vector<double> m_observations;
-  std::vector<ParameterBlock> m_parameter_blocks;
+  std::vector<ParameterBlockLayout> m_parameter_blocks;
   std::vector<int> m_block_parameters;  // 3 per observation
 };
 
