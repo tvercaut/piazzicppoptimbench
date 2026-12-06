@@ -279,6 +279,8 @@ nlohmann::json run_benchmarks(
   run["mgh_settings"] = selection.mgh_settings;
   run["bal_settings"] = selection.bal_settings;
   run["max_iterations"] = selection.max_iterations;
+  // null: left to the problem (BenchmarkProblem::large_parameters)
+  run["keep_x"] = selection.keep_x;
   nlohmann::json report = {
       {"schema_version", report_schema_version},
       {"run", std::move(run)},
@@ -354,11 +356,11 @@ nlohmann::json run_benchmarks(
           options.max_iterations = *selection.max_iterations;
         }
         BenchmarkRun run = run_benchmark(name, problem, start, solver, options);
-        // BAL's vectors are dropped as soon as the run is scored (it has
-        // used them), not only from the row, so that a full run does not
-        // hold them all in memory.
-        run.keep_x = selection.keep_x.value_or(
-            !problem.name().starts_with("bal."));
+        // The vectors of a large problem are dropped as soon as the run is
+        // scored (it has used them), not only from the row, so that a full
+        // run does not hold them all in memory.
+        run.keep_x =
+            selection.keep_x.value_or(!problem.large_parameters);
         if (!run.keep_x) {
           run.report.x0 = {};
           run.report.x = {};

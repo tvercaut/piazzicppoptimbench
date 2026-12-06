@@ -375,6 +375,7 @@ BenchmarkProblem build_bal(const BalEntry& entry,
       .best_known_cost = entry.best_known_cost,
       .parameters = parameters,
       .reference = std::string(reference),
+      .large_parameters = true,
   };
   const std::span<const double> x0 = problem.problem->x0();
   problem.starts.emplace_back(x0.begin(), x0.end());

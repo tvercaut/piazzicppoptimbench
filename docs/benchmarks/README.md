@@ -32,7 +32,7 @@ V=$(./build/apps/piazzibench --version) && mkdir -p docs/benchmarks/$V
 The BAL run needs the BAL files (`cmake -P scripts/download_bal.cmake`) and
 takes far longer. Its rows leave out the start and final parameter vectors
 (`x0`, `x`), which would make the report hundreds of megabytes and which the
-pages do not use (`--keep-x` puts them back; MGH rows always have them). Look at the pages before committing the reports:
+pages do not use (`--keep-x` puts them back, and `--no-x` leaves them out of MGH rows too). Look at the pages before committing the reports:
 
 ```bash
 python3 scripts/build_site.py --out _site

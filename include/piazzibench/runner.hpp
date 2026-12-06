@@ -136,11 +136,12 @@ struct BenchmarkSelection {
   std::optional<int> max_iterations{};  // overrides the settings' budget
   bool mgh_settings = false;          // mgh_settings(solver) for each solver
   bool bal_settings = false;          // bal_settings(solver) for each solver
-  // Whether the rows hold the start and the point reached (x0 and x). By
-  // default they do, except for a BAL problem: its vectors have tens to
-  // hundreds of thousands of values, which makes the report of a full run
-  // hundreds of megabytes, and nothing reads them (the pages need only the
-  // cost and the counts).
+  // Whether the rows hold the start and the point reached (x0 and x). Left
+  // empty, they do, except for a problem with large_parameters (BAL): its
+  // vectors have tens to hundreds of thousands of values, which makes the
+  // report of a full run hundreds of megabytes, and nothing reads them (the
+  // pages need only the cost and the counts). The report's "run" metadata
+  // records the choice ("keep_x": null when left to the problem).
   std::optional<bool> keep_x{};
 };
 
