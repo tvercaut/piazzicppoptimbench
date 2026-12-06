@@ -23,7 +23,8 @@ A C++ port of the benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-
 ## Before every commit
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo   # once; uses prebuilt deps when installed
+cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DPIAZZIBENCH_WARNINGS_AS_ERRORS=ON   # once; uses prebuilt deps when installed
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 cpplint --recursive include src apps tests
@@ -38,7 +39,7 @@ Use the out-of-tree build directory `build/` (or `build-<name>/`), or `build-con
 - **Style.** Lines of at most 80 characters, at least two spaces before an inline comment, no indentation inside a namespace; `cpplint` (configured in `CPPLINT.cfg`) and `clang-tidy` (`.clang-tidy`) are the arbiters.
 - **Solver adapters** take a problem and solver options and return a `SolveReport`; they do not print unless asked (`verbose`). Adding a field to `SolveReport` means adding it to the `NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE` list and to the JSON round-trip test.
 - **Problems are defined once**, in the library, and used by the tests and the CLI alike: no copy of a problem in a test file.
-- **Warnings are bugs.** Fix the cause. When a warning or a clang-tidy finding comes from a dependency or a tool's false positive, silence it as narrowly as possible (one check, one target) next to a comment saying why, as `apps/CMakeLists.txt` does for a clang-analyzer report inside CLI11.
+- **Warnings are bugs.** Fix the cause. CI and the bot configure with `-DPIAZZIBENCH_WARNINGS_AS_ERRORS=ON` (off by default, so that a newer compiler cannot break a user's build), which makes compiler warnings in this project's own targets errors. Only GCC warns (`-Wmissing-field-initializers`) about a member that a designated initialiser leaves out: give such a member a default member initialiser (`{}`), which is why `readability-redundant-member-init` is off in `.clang-tidy`. When a warning or a clang-tidy finding comes from a dependency or a tool's false positive, silence it as narrowly as possible (one check, one target) next to a comment saying why, as `apps/CMakeLists.txt` does for a clang-analyzer report inside CLI11.
 - **Dependencies.** Every third-party library is declared in `cmake/Dependencies.cmake` with the same pattern: `find_package` first (a prebuilt install from Homebrew, apt, conda or `CMAKE_PREFIX_PATH`), then `FetchContent` of a pinned release, marked `SYSTEM` and excluded from clang-tidy. A dependency used only by the CLI or the tests is only looked for when those are built. An optional solver library (beyond Ceres) gets a `PIAZZIBENCH_WITH_<NAME>` option and a `PIAZZIBENCH_HAS_<NAME>` macro in the generated `piazzibench/config.hpp`; its adapter and tests compile only when it is enabled, and the solver registry (`src/solver.cpp`) is the only code that tests the macro. A library that is too heavy to build here (Ipopt: autotools and Fortran) is prebuilt only, with no `FetchContent` of its source: its option is `AUTO` (used when found, skipped otherwise), and CI passes `ON` so that it cannot be skipped silently. Say in `README.md` how to install it prebuilt.
 - **Shell portability.** Contributors use macOS and Linux. Edit files with an editor rather than `sed -i`; if you must, use `sed -i.bak ... && rm -f file.bak` or `perl -pi -e`, which behave the same with BSD and GNU tools. Interactive shells often alias `cp`, `mv` and `rm` to their `-i` forms, which hang a non-interactive run: pass `-f` or call `/bin/cp` and `/bin/rm`.
 - Prose (comments, README, docs) uses British spelling (optimise, minimiser, behaviour); API names follow the libraries they wrap.

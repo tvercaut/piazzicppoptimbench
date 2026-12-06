@@ -25,22 +25,22 @@ struct BenchmarkProblem {
   // its x0 is starts[0].
   std::shared_ptr<const LeastSquaresProblem> problem;
   // A human-readable title, such as "Box three-dimensional (m=3)".
-  std::string title;
+  std::string title{};
   // The starting points, the first being the standard one: x0, 10 x0 and
   // 100 x0 for the Moré-Garbow-Hillstrom problems (projected onto the bounds).
-  std::vector<std::vector<double>> starts;
+  std::vector<std::vector<double>> starts{};
   // The known minimiser, if there is a unique one.
-  std::optional<std::vector<double>> x_star;
+  std::optional<std::vector<double>> x_star{};
   // The known minimum of the cost 0.5 * |r|^2 within the bounds.
-  std::optional<double> optimal_cost;
+  std::optional<double> optimal_cost{};
   // For a problem without a certified minimum (a bundle adjustment), the
   // lowest cost known from its start, as torch-piazzi's
   // metadata["best_known_cost"]: runs are scored against it.
-  std::optional<double> best_known_cost;
+  std::optional<double> best_known_cost{};
   // The parameters the problem was built with, defaults included.
-  ProblemParameters parameters;
+  ProblemParameters parameters{};
   // Where the problem, its bounds and its optimum come from.
-  std::string reference;
+  std::string reference{};
 
   // Throws std::logic_error when there is no `problem` (a BenchmarkProblem
   // that get_problem did not make).

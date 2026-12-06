@@ -110,7 +110,8 @@ jobs:
           fi
       # Configured here so that the bot only has to build (AGENTS.md, "Running as the GitHub bot").
       - name: Configure the build
-        run: cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        run: cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+          -DPIAZZIBENCH_WARNINGS_AS_ERRORS=ON
       # The model comes from the word right after the first mention ("@claude haiku ...", "@claude opus ..."), or is the
       # default. Quoted lines (starting with >) and fenced code blocks are left out first, so that a quoted earlier
       # message cannot choose it. The word only selects a line of the table below: it is compared with the three

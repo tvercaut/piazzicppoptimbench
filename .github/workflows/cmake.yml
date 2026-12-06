@@ -106,10 +106,12 @@ jobs:
       run: |
         if [ "$RUNNER_OS" = Windows ]; then
           cmake --preset conan-default -DCLANG_TIDY_EXE=CLANG_TIDY_EXE-NOTFOUND \
+            -DPIAZZIBENCH_WARNINGS_AS_ERRORS=ON \
             -DPIAZZIBENCH_WITH_IPOPT=${{ matrix.ipopt }}
         else
           cmake -B build -DCMAKE_BUILD_TYPE=Release \
             -DUSE_ASAN=${{ matrix.use_asan }} \
+            -DPIAZZIBENCH_WARNINGS_AS_ERRORS=ON \
             -DPIAZZIBENCH_WITH_IPOPT=${{ matrix.ipopt }}
         fi
 

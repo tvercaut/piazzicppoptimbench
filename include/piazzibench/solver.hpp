@@ -18,9 +18,9 @@ struct SolverOptions {
   // Ceres' stopping tolerances (Solver::Options); unset, Ceres' defaults
   // (1e-6, 1e-8 and 1e-10). Ipopt has no such rules, and refuses to run
   // with any of them set rather than ignore it.
-  std::optional<double> function_tolerance;
-  std::optional<double> parameter_tolerance;
-  std::optional<double> gradient_tolerance;
+  std::optional<double> function_tolerance{};
+  std::optional<double> parameter_tolerance{};
+  std::optional<double> gradient_tolerance{};
   bool verbose = false;  // print the solver's own progress to stdout
 };
 

@@ -23,6 +23,8 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(PIAZZIBENCH_BUILD_APPS "Build the command-line applications" ON)
 option(PIAZZIBENCH_SLOW_TESTS
        "Build the slow benchmark regression tests (ctest -L slow)" OFF)
+option(PIAZZIBENCH_WARNINGS_AS_ERRORS
+       "Make compiler warnings in this project's own targets errors" OFF)
 include(CTest)
 
 # Third-party dependencies: each one is taken from a prebuilt install when
@@ -93,4 +95,21 @@ endif()
 
 if(BUILD_TESTING)
   add_subdirectory(tests)
+endif()
+
+# Compiler warnings are errors on this project's own targets only (never on
+# the fetched dependencies), when asked for: CI does, but a user's newer
+# compiler should not break their build.
+if(PIAZZIBENCH_WARNINGS_AS_ERRORS)
+  get_property(piazzibench_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  if(PIAZZIBENCH_BUILD_APPS)
+    get_property(apps_targets DIRECTORY apps PROPERTY BUILDSYSTEM_TARGETS)
+    list(APPEND piazzibench_targets ${apps_targets})
+  endif()
+  if(BUILD_TESTING)
+    get_property(tests_targets DIRECTORY tests PROPERTY BUILDSYSTEM_TARGETS)
+    list(APPEND piazzibench_targets ${tests_targets})
+  endif()
+  set_target_properties(${piazzibench_targets}
+                        PROPERTIES COMPILE_WARNING_AS_ERROR ON)
 endif()
