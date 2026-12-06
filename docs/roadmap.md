@@ -30,11 +30,13 @@ Done as `get_problem` / `list_problems` (`benchmark.hpp`), with `scipy.rosen` (p
 
 Done: `ceres.lm`, `ceres.dogleg`, `ceres.dogleg-subspace`, `ceres.lbfgs`, `ceres.bfgs` and `ceres.ncg`, with Ceres' tolerances in `SolverOptions` (Ipopt refuses them); `piazzibench list` and `piazzibench run`, with `--mgh-settings` for the settings of Ceres' MGH example, writing torch-piazzi's report format (`runner.hpp`). Next: the baseline and its regression test.
 
-## 4. BAL
+## 4. BAL (done)
 
-Port `src/piazzi/benchmark/_bal.py`: download the problem files into `data/downloads/` on first use (listed in `data/README.md`), the camera model and SE(3)/SO(3) parameterisation that torch-piazzi uses, and the best known costs as reference.
+Port `src/piazzi/benchmark/_bal.py`: the problem files in `data/downloads/` (listed in `data/README.md`), the camera model and SE(3)/SO(3) parameterisation that torch-piazzi uses, and the best known costs as reference.
 
 - Ceres with `SPARSE_SCHUR` / `ITERATIVE_SCHUR` and Ceres manifolds, run on the same subset of problems as torch-piazzi's `slow` tier, with a `very_slow` tier for the large ones.
+
+Done as the eight `bal.*` problems of torch-piazzi 235c2c0 (`src/bal.cpp`), each a `LeastSquaresProblem` that also describes itself as residual blocks (`ResidualBlocks`): one block of 2 residuals per observation, over the pose (16 values on SE(3), `Manifold::se3_left`, torch-piazzi's `SE3(side="left")`), the intrinsics and the point. Ceres gets one residual block per observation, an `AutoDiffManifold` per pose and `SPARSE_SCHUR` with the points eliminated first; its own counts of evaluations stay n_fun and n_jac. Runs are scored against the best known cost (12 digits at or below it), and `--bal-settings` gives torch-piazzi's budget of 100 iterations. The files are not downloaded on first use: CMake cannot decompress a bare `.bz2`, so they stay compressed and are read with libbz2, and `scripts/download_bal.cmake` downloads them. `tests/bal_reference.hpp` (from `scripts/bal_reference.py`) checks a tiny BAL problem (residuals, gradient), SE(3)'s plus and minus, and each problem's sizes and starting cost; `tests/test_bal_benchmark.cpp` is the slow regression test against `tests/bal_baseline.json`. Left: `ITERATIVE_SCHUR` as another solver, and Ceres' multithreading (runs use one thread).
 
 ## 5. Other optimisers
 

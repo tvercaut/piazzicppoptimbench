@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -13,6 +14,7 @@
 #include <ceres/ceres.h>
 #include <glog/logging.h>  // glog, or Ceres' miniglog
 
+#include "piazzibench/manifold_detail.hpp"
 #include "piazzibench/shared_override_detail.hpp"
 #include "piazzibench/solvers_detail.hpp"
 
@@ -46,6 +48,177 @@ class ProblemCostFunction final : public ceres::CostFunction {
  private:
   const LeastSquaresProblem* m_problem;
 };
+
+// One residual block of a problem with residual blocks.
+class BlockCostFunction final : public ceres::CostFunction {
+ public:
+  BlockCostFunction(const ResidualBlocks& blocks, int block)
+      : m_blocks(&blocks), m_block(block) {
+    set_num_residuals(blocks.block_size(block));
+    const auto parameter_blocks = blocks.parameter_blocks();
+    for (const int index : blocks.block_parameters(block)) {
+      mutable_parameter_block_sizes()->push_back(
+          parameter_blocks[static_cast<std::size_t>(index)].size);
+    }
+  }
+
+  bool Evaluate(double const* const* parameters, double* residuals,
+                double** jacobians) const override {
+    const std::size_t n = parameter_block_sizes().size();
+    return m_blocks->evaluate(
+        m_block, std::span(parameters, n),
+        std::span(residuals, static_cast<std::size_t>(num_residuals())),
+        jacobians == nullptr ? std::span<double* const>()
+                             : std::span<double* const>(jacobians, n));
+  }
+
+ private:
+  const ResidualBlocks* m_blocks;
+  int m_block;
+};
+
+// Manifold::se3_left for ceres::AutoDiffManifold.
+struct Se3Left {
+  template <typename T>
+  bool Plus(const T* x, const T* delta, T* x_plus_delta) const {
+    se3_left_plus(x, delta, x_plus_delta);
+    return true;
+  }
+  template <typename T>
+  bool Minus(const T* y, const T* x, T* y_minus_x) const {
+    se3_left_minus(y, x, y_minus_x);
+    return true;
+  }
+};
+
+// The problem in Ceres: a single residual block over a single parameter
+// block for a dense problem, or its residual blocks, with their manifolds,
+// for a sparse one. `x` holds the parameters, which Ceres updates.
+class CeresProblem {
+ public:
+  CeresProblem(const LeastSquaresProblem& problem, std::vector<double>& x)
+      : m_problem(problem_options()) {
+    const ResidualBlocks* blocks = problem.blocks();
+    if (blocks == nullptr) {
+      m_problem.AddResidualBlock(new ProblemCostFunction(problem), nullptr,
+                                 x.data());
+      m_blocks.emplace_back(0, x.size());
+    } else {
+      add_blocks(*blocks, x);
+    }
+    for (const auto& [offset, size] : m_blocks) {
+      for (std::size_t j = 0; j < size; ++j) {
+        const std::size_t i = offset + j;
+        const auto index = static_cast<int>(j);
+        if (std::isfinite(problem.lower()[i])) {
+          m_problem.SetParameterLowerBound(&x[offset], index,
+                                           problem.lower()[i]);
+        }
+        if (std::isfinite(problem.upper()[i])) {
+          m_problem.SetParameterUpperBound(&x[offset], index,
+                                           problem.upper()[i]);
+        }
+      }
+    }
+  }
+
+  ceres::Problem& get() { return m_problem; }
+
+  // The parameter blocks to eliminate first, if any: the first group of
+  // a Schur solver's ordering.
+  [[nodiscard]] const std::vector<double*>& eliminated() const {
+    return m_eliminated;
+  }
+
+ private:
+  // The manifolds are owned here, since several parameter blocks share
+  // one.
+  static ceres::Problem::Options problem_options() {
+    ceres::Problem::Options options;
+    options.manifold_ownership = ceres::DO_NOT_TAKE_OWNERSHIP;
+    return options;
+  }
+
+  void add_blocks(const ResidualBlocks& blocks, std::vector<double>& x) {
+    const auto parameter_blocks = blocks.parameter_blocks();
+    std::vector<double*> pointers;
+    for (const ParameterBlock& block : parameter_blocks) {
+      double* values = &x[static_cast<std::size_t>(block.offset)];
+      m_problem.AddParameterBlock(values, block.size, manifold(block));
+      m_blocks.emplace_back(static_cast<std::size_t>(block.offset),
+                            static_cast<std::size_t>(block.size));
+      pointers.push_back(values);
+      if (block.eliminate) {
+        m_eliminated.push_back(values);
+      }
+    }
+    std::vector<double*> block_values;
+    for (int b = 0; b < blocks.n_blocks(); ++b) {
+      block_values.clear();
+      for (const int index : blocks.block_parameters(b)) {
+        block_values.push_back(pointers[static_cast<std::size_t>(index)]);
+      }
+      m_problem.AddResidualBlock(new BlockCostFunction(blocks, b), nullptr,
+                                 block_values);
+    }
+  }
+
+  ceres::Manifold* manifold(const ParameterBlock& block) {
+    switch (block.manifold) {
+      case Manifold::euclidean:
+        return nullptr;
+      case Manifold::se3_left:
+        if (!m_se3_left) {
+          m_se3_left =
+              std::make_unique<ceres::AutoDiffManifold<Se3Left, 16, 6>>();
+        }
+        return m_se3_left.get();
+    }
+    return nullptr;
+  }
+
+  // Declared before m_problem, which refers to it: destroyed after it.
+  std::unique_ptr<ceres::Manifold> m_se3_left;
+  ceres::Problem m_problem;
+  // Offset and size of each parameter block in x.
+  std::vector<std::pair<std::size_t, std::size_t>> m_blocks;
+  std::vector<double*> m_eliminated;
+};
+
+// The linear solver of the trust-region methods (the line-search ones need
+// none): dense QR for a dense problem, and for a sparse one the Schur
+// complement when it has blocks to eliminate (a bundle adjustment), sparse
+// Cholesky otherwise; dense when Ceres was built without any sparse library.
+void configure_linear_solver(CeresProblem& problem,
+                             bool has_blocks,
+                             ceres::Solver::Options& solver_options) {
+  if (!has_blocks) {
+    solver_options.linear_solver_type = ceres::DENSE_QR;
+    return;
+  }
+  const bool sparse = ceres::IsSparseLinearAlgebraLibraryTypeAvailable(
+      solver_options.sparse_linear_algebra_library_type);
+  if (problem.eliminated().empty()) {
+    solver_options.linear_solver_type =
+        sparse ? ceres::SPARSE_NORMAL_CHOLESKY : ceres::DENSE_QR;
+    return;
+  }
+  solver_options.linear_solver_type =
+      sparse ? ceres::SPARSE_SCHUR : ceres::DENSE_SCHUR;
+  auto ordering = std::make_shared<ceres::ParameterBlockOrdering>();
+  for (double* values : problem.eliminated()) {
+    ordering->AddElementToGroup(values, 0);
+  }
+  // Group 1 for the others: Ceres needs every parameter block in a group.
+  std::vector<double*> blocks;
+  problem.get().GetParameterBlocks(&blocks);
+  for (double* values : blocks) {
+    if (!ordering->IsMember(values)) {
+      ordering->AddElementToGroup(values, 1);
+    }
+  }
+  solver_options.linear_solver_ordering = std::move(ordering);
+}
 
 // Ceres logs through glog, warnings included (nonlinear CG warns of a
 // restart at every iteration where it restarts), whatever
@@ -109,25 +282,12 @@ SolveReport solve_ceres(CeresMethod method, std::string_view name,
                         std::span<const double> x0,
                         const SolverOptions& options) {
   std::vector<double> x(x0.begin(), x0.end());
-
-  ceres::Problem ceres_problem;
-  ceres_problem.AddResidualBlock(new ProblemCostFunction(problem), nullptr,
-                                 x.data());
-  for (int j = 0; j < problem.n_parameters(); ++j) {
-    const auto i = static_cast<std::size_t>(j);
-    if (std::isfinite(problem.lower()[i])) {
-      ceres_problem.SetParameterLowerBound(x.data(), j, problem.lower()[i]);
-    }
-    if (std::isfinite(problem.upper()[i])) {
-      ceres_problem.SetParameterUpperBound(x.data(), j, problem.upper()[i]);
-    }
-  }
+  CeresProblem ceres_problem(problem, x);
 
   ceres::Solver::Options solver_options;
   configure(method, solver_options);
-  // The linear solver of the trust-region methods; the line-search ones
-  // need none.
-  solver_options.linear_solver_type = ceres::DENSE_QR;
+  configure_linear_solver(ceres_problem, problem.blocks() != nullptr,
+                          solver_options);
   solver_options.max_num_iterations = options.max_iterations;
   // Unset tolerances keep Ceres' defaults.
   solver_options.function_tolerance =
@@ -143,7 +303,7 @@ SolveReport solve_ceres(CeresMethod method, std::string_view name,
   ceres::Solver::Summary summary;
   {
     const QuietLogging quiet(options.verbose);
-    ceres::Solve(solver_options, &ceres_problem, &summary);
+    ceres::Solve(solver_options, &ceres_problem.get(), &summary);
   }
 
   SolveReport report;

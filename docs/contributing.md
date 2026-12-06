@@ -16,6 +16,7 @@ cpplint --recursive include src apps tests
 | Dependency | Used by | Prebuilt (Homebrew / apt) | Conan Center | Fetched |
 |---|---|---|---|---|
 | Ceres Solver 2.2 (and Eigen) | library | `ceres-solver` (with `tbb`) / `libceres-dev` | `ceres-solver/2.2.0` (Eigen `3.4.0`), minimal | `2.2.0` (Eigen `3.4.1`), minimal: miniglog, no SuiteSparse |
+| bzip2 | library (reading the BAL files) | in the macOS SDK / `libbz2-dev` | `bzip2/1.0.8` | `1.0.8` sources, built as a static library by `cmake/Dependencies.cmake` (the release has no CMake build) |
 | nlohmann/json 3.11+ | library | `nlohmann-json` / `nlohmann-json3-dev` | `nlohmann_json/3.12.0` | `v3.12.0` |
 | CLI11 2.4+ | CLI | `cli11` / `libcli11-dev` | `cli11/2.7.2` | `v2.7.2` |
 | spdlog 1.13+ | CLI | `spdlog` / none: Ubuntu 24.04's `libspdlog-dev` is 1.12, which clang rejects in C++23, so it is fetched | `spdlog/1.17.0` | `v1.17.0` |

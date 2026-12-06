@@ -38,13 +38,20 @@ struct SolverOptions {
 // Throws std::invalid_argument for an unknown solver.
 [[nodiscard]] bool supports_bounds(std::string_view solver);
 
+// Whether the named solver takes a problem with residual blocks (and
+// manifolds), such as a bundle adjustment: Ceres' methods do, except BFGS
+// (its dense inverse Hessian would not fit in memory), and Ipopt does not
+// (it would need the dense Jacobian). Throws std::invalid_argument for an
+// unknown solver.
+[[nodiscard]] bool supports_blocks(std::string_view solver);
+
 // Minimise `problem` with the named solver, from `x0`, or from the
 // problem's own x0 when `x0` is empty (to run a BenchmarkProblem from its
 // other starts, pass starts[1], ...). Throws std::invalid_argument for an
-// unknown solver, one this build lacks, a problem with bounds for a solver
-// that takes none, or an x0 of the wrong size or outside the bounds: Ceres
-// would refuse such a start and Ipopt would move it, so the solvers would
-// not run the same problem.
+// unknown solver, one this build lacks, a problem with bounds or residual
+// blocks for a solver that takes none, or an x0 of the wrong size or
+// outside the bounds: Ceres would refuse such a start and Ipopt would move
+// it, so the solvers would not run the same problem.
 [[nodiscard]] SolveReport solve(const LeastSquaresProblem& problem,
                                 std::string_view solver,
                                 const SolverOptions& options = {},

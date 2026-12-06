@@ -9,6 +9,7 @@
 #include <exception>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -117,6 +118,11 @@ BenchmarkRun run_benchmark(std::string_view name,
       run.message = "solver does not support bounds";
       return run;
     }
+    if (problem.problem->blocks() != nullptr && !supports_blocks(solver)) {
+      run.status = "unsupported";
+      run.message = "solver does not support residual blocks or manifolds";
+      return run;
+    }
     run.report = solve(*problem.problem, solver, options, x0);
   } catch (const std::exception& error) {
     run.status = "exception";
@@ -127,12 +133,15 @@ BenchmarkRun run_benchmark(std::string_view name,
   const auto& cost = run.report.final_cost;
   const bool finite =
       cost && std::isfinite(*cost) && all_finite(run.report.x);
+  std::optional<double> digits;
   if (finite && problem.optimal_cost) {
-    const double digits = problem.log_relative_error(*cost);
-    if (std::isfinite(digits)) {
-      run.digits = digits;
-      run.solved = digits >= solved_digits;
-    }
+    digits = problem.log_relative_error(*cost);
+  } else if (finite && problem.best_known_cost) {
+    digits = best_known_digits(problem, *cost);
+  }
+  if (digits && std::isfinite(*digits)) {
+    run.digits = digits;
+    run.solved = *digits >= solved_digits;
   }
   if (cost && !finite) {
     run.status = "non_finite";
@@ -144,6 +153,24 @@ BenchmarkRun run_benchmark(std::string_view name,
     run.status = "unknown";
   }
   return run;
+}
+
+double best_known_digits(const BenchmarkProblem& problem, double cost) {
+  if (!problem.best_known_cost) {
+    throw std::logic_error(problem.name() + " has no best known cost");
+  }
+  if (!std::isfinite(cost)) {
+    return 0.0;
+  }
+  const double best = *problem.best_known_cost;
+  const double excess = (cost - best) / best;
+  return excess <= 0.0
+             ? max_cost_digits
+             : std::min(std::max(-std::log10(excess), 0.0), max_cost_digits);
+}
+
+SolverOptions bal_settings(std::string_view /*solver*/) {
+  return {.max_iterations = bal_budget};
 }
 
 SolverOptions mgh_settings(std::string_view solver) {
@@ -177,6 +204,10 @@ nlohmann::json run_benchmarks(
     const std::function<void(const nlohmann::json&)>& checkpoint) {
   if (selection.max_iterations && *selection.max_iterations <= 0) {
     throw std::invalid_argument("the budget must be positive");
+  }
+  if (selection.mgh_settings && selection.bal_settings) {
+    throw std::invalid_argument(
+        "the MGH and the BAL settings cannot both be used");
   }
   // Every name a problem can be asked for, canonical names first, then
   // aliases, each followed by its own aliases.
@@ -215,6 +246,7 @@ nlohmann::json run_benchmarks(
   run["piazzibench"] = {{"version", version}};
   run["software"] = solver_versions();
   run["mgh_settings"] = selection.mgh_settings;
+  run["bal_settings"] = selection.bal_settings;
   run["max_iterations"] = selection.max_iterations;
   nlohmann::json report = {
       {"schema_version", report_schema_version},
@@ -225,7 +257,21 @@ nlohmann::json run_benchmarks(
   };
   std::set<std::string> seen;  // canonical names: a problem runs once
   for (const auto& name : problems) {
-    const BenchmarkProblem problem = get_problem(name);
+    BenchmarkProblem problem;
+    try {
+      problem = get_problem(name);
+    } catch (const std::runtime_error& error) {
+      // A data file that is missing or cannot be read: the others still
+      // run, as in torch-piazzi.
+      nlohmann::json failure;
+      failure["problem"] = name;
+      failure["message"] = error.what();
+      report["failures"].push_back(std::move(failure));
+      if (checkpoint) {
+        checkpoint(report);
+      }
+      continue;
+    }
     if (!seen.insert(problem.name()).second) {
       continue;
     }
@@ -254,16 +300,23 @@ nlohmann::json run_benchmarks(
         {"canonical_name", problem.name()},
         {"title", problem.title},
         {"parameters", problem.parameters},
-        {"nvar", problem.problem->n_parameters()},
+        // the degrees of freedom, as torch-piazzi: fewer than the values
+        // of x for a problem on a manifold
+        {"nvar", problem.problem->tangent_size()},
         {"m", problem.problem->n_residuals()},
         {"has_bounds", problem.problem->has_bounds()},
         {"optimal_cost", problem.optimal_cost},
+        {"best_known_cost", problem.best_known_cost},
         {"reference", problem.reference},
     });
     for (const std::size_t start : starts) {
       for (const auto& solver : solvers) {
-        SolverOptions options =
-            selection.mgh_settings ? mgh_settings(solver) : SolverOptions{};
+        SolverOptions options;
+        if (selection.mgh_settings) {
+          options = mgh_settings(solver);
+        } else if (selection.bal_settings) {
+          options = bal_settings(solver);
+        }
         if (selection.max_iterations) {
           options.max_iterations = *selection.max_iterations;
         }

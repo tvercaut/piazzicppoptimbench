@@ -2,8 +2,9 @@
 //
 // `piazzibench hello` runs a toy problem with any of the solvers compiled
 // in; `piazzibench list` lists the problems and the solvers; `piazzibench
-// run` runs problems with solvers and writes a JSON report in the format of
-// torch-piazzi's (`python -m piazzi.benchmark run`).
+// run` runs problems with solvers (MGH, and BAL once its files are
+// downloaded) and writes a JSON report in the format of torch-piazzi's
+// (`python -m piazzi.benchmark run`).
 
 #include <chrono>
 #include <cstddef>
@@ -91,7 +92,7 @@ int main(int argc, char** argv) {
       ->capture_default_str()
       ->check(CLI::IsMember({"problems", "solvers"}));
   list->add_option("--family", family,
-                   "Only the problems of this family (mgh, scipy)");
+                   "Only the problems of this family (mgh, scipy, bal)");
 
   auto* run = app.add_subcommand(
       "run", "Run problems with solvers and write a JSON report");
@@ -110,9 +111,12 @@ int main(int argc, char** argv) {
   run->add_option("--max-iter", max_iterations,
                   "Iteration budget of every run")
       ->check(CLI::PositiveNumber);
-  run->add_flag("--mgh-settings", selection.mgh_settings,
-                "Ceres' MGH settings: tolerances at 1e-18 and 1000 "
-                "iterations (5000 for line searches)");
+  auto* mgh = run->add_flag("--mgh-settings", selection.mgh_settings,
+                            "Ceres' MGH settings: tolerances at 1e-18 and "
+                            "1000 iterations (5000 for line searches)");
+  run->add_flag("--bal-settings", selection.bal_settings,
+                "torch-piazzi's BAL settings: 100 iterations")
+      ->excludes(mgh);
   run->add_option("-o,--out", report_path, "The JSON report")->required();
 
   CLI11_PARSE(app, argc, argv);
