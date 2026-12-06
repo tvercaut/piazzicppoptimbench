@@ -260,9 +260,11 @@ nlohmann::json run_benchmarks(
     BenchmarkProblem problem;
     try {
       problem = get_problem(name);
-    } catch (const std::runtime_error& error) {
-      // A data file that is missing or cannot be read: the others still
-      // run, as in torch-piazzi.
+    } catch (const std::exception& error) {
+      // A data file that is missing or cannot be read (std::runtime_error),
+      // or too large for memory (std::bad_alloc): the others still run, as
+      // in torch-piazzi. A bad name cannot get here: the patterns only
+      // matched listed problems.
       nlohmann::json failure;
       failure["problem"] = name;
       failure["message"] = error.what();

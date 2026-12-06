@@ -16,12 +16,14 @@
 
 #include <algorithm>
 #include <array>
-#include <cerrno>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -275,37 +277,52 @@ std::string bunzip2(std::string_view compressed, const std::string& what) {
 class Tokens {
  public:
   Tokens(const std::string& text, std::string what)
-      : m_next(text.c_str()), m_what(std::move(what)) {}
+      : m_next(text.c_str()),
+        m_end(text.c_str() + text.size()),
+        m_what(std::move(what)) {}
 
+  // A finite number. strtod also reads "nan" and "inf", which no BAL file
+  // has; an underflow to a subnormal number or 0 is a valid value.
   double number() {
     char* end = nullptr;
-    errno = 0;
     const double value = std::strtod(m_next, &end);
-    if (end == m_next || errno == ERANGE) {
-      throw std::runtime_error(m_what + " is not a valid BAL file");
+    if (end == m_next || !std::isfinite(value)) {
+      throw invalid();
     }
     m_next = end;
     return value;
   }
 
-  // A non-negative integer below `limit`.
+  // An integer in [0, limit), checked before the conversion to int, which
+  // is undefined for a double out of its range.
   int index(int limit) {
     const double value = number();
-    const auto i = static_cast<int>(value);
-    if (static_cast<double>(i) != value || i < 0 || i >= limit) {
-      throw std::runtime_error(m_what + " is not a valid BAL file");
+    if (value < 0.0 || value >= static_cast<double>(limit) ||
+        std::floor(value) != value) {
+      throw invalid();
     }
-    return i;
+    return static_cast<int>(value);
   }
 
-  // Whether only white space is left.
+  // Whether only white space is left (up to the real end of the text, not
+  // to a NUL inside it).
   [[nodiscard]] bool at_end() const {
-    return std::string_view(m_next).find_first_not_of(" \t\r\n") ==
-           std::string_view::npos;
+    return std::string_view(m_next, static_cast<std::size_t>(m_end - m_next))
+               .find_first_not_of(" \t\r\n") == std::string_view::npos;
+  }
+
+  // The number of characters left to read.
+  [[nodiscard]] std::size_t left() const {
+    return static_cast<std::size_t>(m_end - m_next);
+  }
+
+  [[nodiscard]] std::runtime_error invalid() const {
+    return std::runtime_error(m_what + " is not a valid BAL file");
   }
 
  private:
   const char* m_next;
+  const char* m_end;
   std::string m_what;
 };
 
@@ -374,12 +391,28 @@ BalData read_bal(const std::filesystem::path& path) {
   }
   Tokens tokens(text, what);
   BalData data;
-  constexpr int limit = 1'000'000'000;  // more would overflow the sizes
+  constexpr int limit = std::numeric_limits<int>::max();
   data.n_cameras = tokens.index(limit);
   data.n_points = tokens.index(limit);
   const int n_observations = tokens.index(limit);
   if (data.n_cameras == 0 || data.n_points == 0 || n_observations == 0) {
     throw std::runtime_error(what + " is an empty BAL problem");
+  }
+  // The header is checked before anything is allocated from it: the sizes
+  // of the problem (19 values per camera and 3 per point, 2 residuals per
+  // observation) must fit an int, and the text must be long enough for the
+  // values it announces, each at least a digit and a separator.
+  const auto cameras = static_cast<std::int64_t>(data.n_cameras);
+  const auto points = static_cast<std::int64_t>(data.n_points);
+  const auto observations64 = static_cast<std::int64_t>(n_observations);
+  const std::int64_t values =
+      (4 * observations64) + (bal_camera_size * cameras) +
+      (point_size * points);
+  if ((camera_size * cameras) + (point_size * points) > limit ||
+      2 * observations64 > limit ||
+      2 * values > static_cast<std::int64_t>(tokens.left()) + 1) {
+    throw std::runtime_error(what + " is not a valid BAL file: its header" +
+                             " announces more than it holds");
   }
   const auto observations = static_cast<std::size_t>(n_observations);
   data.camera_indices.reserve(observations);

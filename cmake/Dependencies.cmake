@@ -141,6 +141,7 @@ else()
     URL https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz
     URL_HASH SHA256=ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SYSTEM
   )
   FetchContent_MakeAvailable(bzip2)
   add_library(piazzibench_bz2 STATIC

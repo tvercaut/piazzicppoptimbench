@@ -12,6 +12,7 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -35,12 +36,15 @@ using piazzibench::detail::make_bal_problem;
 using piazzibench::detail::read_bal;
 
 // A file in a folder of its own under the temporary directory, removed with
-// it.
+// it. The folder's name is unique to the object, since CTest runs each test
+// case in its own process, several at a time with -j: a shared name would
+// let one test remove the file another is reading.
 class TemporaryFile {
  public:
   TemporaryFile(std::string_view name, std::span<const char> content)
       : m_dir(std::filesystem::temp_directory_path() /
-              ("piazzibench_test_bal_" + std::string(name))) {
+              ("piazzibench_test_bal_" + std::string(name) + "_" +
+               std::to_string(std::random_device()()))) {
     std::filesystem::create_directories(m_dir);
     std::ofstream out(path(), std::ios::binary);
     out.write(content.data(), static_cast<std::streamsize>(content.size()));
@@ -71,18 +75,40 @@ std::span<const char> as_chars(std::string_view text) {
   return {text.data(), text.size()};
 }
 
-// Sets an environment variable for the life of the object.
+// Sets an environment variable for the life of the object, and then gives
+// it back the value it had (or unsets it), so that later tests in the same
+// process see the caller's environment.
 class ScopedEnvironment {
  public:
   ScopedEnvironment(const char* name, const std::string& value)
-      : m_name(name) {
+      : m_name(name), m_previous(get(name)) {
     set(value.c_str());
   }
   ScopedEnvironment(const ScopedEnvironment&) = delete;
   ScopedEnvironment(ScopedEnvironment&&) = delete;
   ScopedEnvironment& operator=(const ScopedEnvironment&) = delete;
   ScopedEnvironment& operator=(ScopedEnvironment&&) = delete;
-  ~ScopedEnvironment() { set(""); }
+  ~ScopedEnvironment() { set(m_previous ? m_previous->c_str() : ""); }
+
+  // The value of a variable, if it is set (and not empty).
+  static std::optional<std::string> get(const char* name) {
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t size = 0;
+    if (_dupenv_s(&value, &size, name) != 0 || value == nullptr) {
+      return std::nullopt;
+    }
+    std::string copy(value);
+    std::free(value);  // NOLINT(cppcoreguidelines-no-malloc): _dupenv_s's
+    return copy.empty() ? std::nullopt : std::optional(copy);
+#else
+    const char* value = std::getenv(name);  // NOLINT(concurrency-mt-unsafe)
+    if (value == nullptr || *value == '\0') {
+      return std::nullopt;
+    }
+    return std::string(value);
+#endif
+  }
 
  private:
   void set(const char* value) const {
@@ -98,6 +124,7 @@ class ScopedEnvironment {
   }
 
   const char* m_name;
+  std::optional<std::string> m_previous;
 };
 
 std::shared_ptr<const piazzibench::LeastSquaresProblem> tiny_problem() {
@@ -195,6 +222,22 @@ TEST_CASE("an invalid BAL file is refused") {
   bad_camera.replace(bad_camera.find("\n1 2 "), 4, "\n7 2");  // camera 7 of 2
   refused("index", as_chars(bad_camera));
   refused("empty", as_chars(std::string_view("0 3 5\n")));
+  // values that strtod reads but a BAL file cannot have
+  std::string not_finite = text;
+  not_finite.replace(not_finite.find("-2.500000e+01"), 13, "nan");
+  refused("nan", as_chars(not_finite));
+  std::string infinite = text;
+  infinite.replace(infinite.find("5.0000000000000000e+02"), 22, "inf");
+  refused("inf", as_chars(infinite));
+  // an index beyond int, whose conversion would be undefined
+  std::string huge_index = text;
+  huge_index.replace(0, 1, "1e20");
+  refused("huge_index", as_chars(huge_index));
+  // headers that announce more than the file holds, or sizes beyond int,
+  // refused before anything is allocated from them
+  refused("too_many", as_chars(std::string_view("1 1 999999999\n0 0 1 2\n")));
+  refused("beyond_int",
+          as_chars(std::string_view("1 800000000 1\n0 0 1 2\n")));
   CHECK_THROWS_AS((void)read_bal("does/not/exist.bz2"), std::runtime_error);
 }
 
@@ -334,6 +377,15 @@ TEST_CASE("a missing BAL file says how to download it") {
   REQUIRE(report["failures"].size() == 1);
   CHECK(report["failures"][0]["problem"] == "bal.ladybug_49");
   CHECK(report["problems"].size() == 1);
+}
+
+TEST_CASE("the tests give environment variables back") {
+  const ScopedEnvironment outer("PIAZZIBENCH_DATA_DIR", "outer");
+  {
+    const ScopedEnvironment inner("PIAZZIBENCH_DATA_DIR", "inner");
+    CHECK(piazzibench::detail::data_dir() == "inner");
+  }
+  CHECK(piazzibench::detail::data_dir() == "outer");
 }
 
 TEST_CASE("BAL's problems are torch-piazzi's (needs the BAL files)") {
