@@ -15,9 +15,12 @@ import sys
 import tempfile
 
 
-def run(cli, out, *args):
-    subprocess.run([cli, "run", "-s", "ceres.lm", "--start", "0", "--max-iter", "1", *args, "-o", out],
-                   check=True, stdout=subprocess.DEVNULL)
+def run(cli, out, *args, may_fail=False):
+    """The report of a run. The tool exits with 1 when a problem could not be run (a BAL file is missing, say),
+    which only `may_fail` allows: the report is written all the same."""
+    done = subprocess.run([cli, "run", "-s", "ceres.lm", "--start", "0", "--max-iter", "1", *args, "-o", out],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=not may_fail)
+    assert may_fail or done.returncode == 0
     with open(out) as f:
         return json.load(f)
 
@@ -38,7 +41,8 @@ def main():
         assert row["objective"] is not None
         assert report["run"]["keep_x"] is False, report["run"]
 
-        report = run(cli, out, "-p", "bal.ladybug_49", "-p", "mgh.pb4", "--bal-settings")
+        report = run(cli, out, "-p", "bal.ladybug_49", "-p", "mgh.pb4", "--bal-settings",
+                     may_fail=True)
         if report["failures"]:
             print("BAL data not available:", report["failures"])
             return 77
