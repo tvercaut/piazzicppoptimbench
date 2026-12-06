@@ -25,6 +25,7 @@
 #include "bal_reference.hpp"  // NOLINT(build/include_subdir): generated
 #include "piazzibench/bal_detail.hpp"
 #include "piazzibench/benchmark.hpp"
+#include "piazzibench/counting_evaluator.hpp"
 #include "piazzibench/manifold_detail.hpp"
 #include "piazzibench/runner.hpp"
 #include "piazzibench/solver.hpp"
@@ -318,18 +319,56 @@ TEST_CASE("solvers without residual blocks refuse a bundle adjustment") {
   CHECK_FALSE(piazzibench::supports_blocks("ceres.bfgs"));
   CHECK_THROWS_AS((void)piazzibench::solve(*problem, "ceres.bfgs"),
                   std::invalid_argument);
-  if (std::ranges::contains(piazzibench::available_solvers(),
-                            "ipopt.lbfgs")) {
-    CHECK_FALSE(piazzibench::supports_blocks("ipopt.lbfgs"));
-    CHECK_THROWS_AS((void)piazzibench::solve(*problem, "ipopt.lbfgs"),
-                    std::invalid_argument);
-    const std::vector<double> x0(problem->x0().begin(), problem->x0().end());
-    const piazzibench::BenchmarkProblem benchmark{
-        .problem = problem, .starts = {x0},
-    };
-    const auto run = piazzibench::run_benchmark("bal.tiny", benchmark, 0,
-                                                "ipopt.lbfgs", {});
-    CHECK(run.status == "unsupported");
+}
+
+TEST_CASE("Ipopt solves a bundle adjustment in a chart around the start") {
+  if (!std::ranges::contains(piazzibench::available_solvers(),
+                             "ipopt.lbfgs")) {
+    return;
+  }
+  const auto problem = tiny_problem();
+  CHECK(piazzibench::supports_blocks("ipopt.lbfgs"));
+  const auto report = piazzibench::solve(*problem, "ipopt.lbfgs");
+  INFO(report.iterations, " iterations: ", report.message);
+  REQUIRE(report.final_cost.has_value());
+  REQUIRE(report.initial_cost.has_value());
+  const double initial = report.initial_cost.value_or(0.0);
+  CHECK(report.final_cost.value_or(initial) < 0.5 * initial);
+  CHECK(report.n_jac > 0);
+  // The reported point is the problem's own parameters, not Ipopt's
+  // tangent coordinates: its cost is the reported cost, and the poses stay
+  // rigid transforms.
+  REQUIRE(report.x.size() == problem->x0().size());
+  std::vector<double> r(static_cast<std::size_t>(problem->n_residuals()));
+  REQUIRE(problem->evaluate(report.x, r));
+  double cost = 0.0;
+  for (const double ri : r) {
+    cost += ri * ri;
+  }
+  CHECK(0.5 * cost ==
+        doctest::Approx(report.final_cost.value_or(0.0)).epsilon(1e-9));
+  bool last_rows = false;
+  CHECK(orthogonality_error(report.x, 2, last_rows) < 1e-12);
+  CHECK(last_rows);
+}
+
+TEST_CASE("CountingEvaluator takes the gradient of a bundle adjustment") {
+  // No dense Jacobian: the gradient is accumulated block by block, and is
+  // torch-piazzi's J^T r.
+  const auto problem = tiny_problem();
+  piazzibench::CountingEvaluator evaluator(*problem);
+  std::vector<double> gradient(
+      static_cast<std::size_t>(problem->n_parameters()));
+  const std::vector<double> x0(problem->x0().begin(), problem->x0().end());
+  REQUIRE(evaluator.cost(x0).has_value());
+  REQUIRE(evaluator.gradient(x0, gradient));
+  CHECK(evaluator.n_fun() == 1);
+  CHECK(evaluator.n_jac() == 1);
+  CHECK(evaluator.jacobian().empty());
+  REQUIRE(gradient.size() == ref::tiny_gradient.size());
+  for (std::size_t j = 0; j < gradient.size(); ++j) {
+    CHECK(gradient[j] ==
+          doctest::Approx(ref::tiny_gradient[j]).epsilon(1e-10).scale(1e-6));
   }
 }
 

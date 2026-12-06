@@ -6,13 +6,16 @@
 #include <span>
 #include <stdexcept>
 
+#include "piazzibench/blocks_detail.hpp"
+
 namespace piazzibench {
 
 CountingEvaluator::CountingEvaluator(const LeastSquaresProblem& problem)
     : m_problem(&problem),
       m_x(static_cast<std::size_t>(problem.n_parameters())),
       m_r(static_cast<std::size_t>(problem.n_residuals())),
-      m_jac(m_x.size() * m_r.size()) {}
+      m_jac(problem.blocks() == nullptr ? m_x.size() * m_r.size() : 0),
+      m_grad(problem.blocks() == nullptr ? 0 : m_x.size()) {}
 
 bool CountingEvaluator::is_cached_at(std::span<const double> x,
                                      Cached at_least) const {
@@ -46,7 +49,11 @@ bool CountingEvaluator::evaluate_jacobian(std::span<const double> x) {
   }
   ++m_n_jac;
   std::ranges::copy(x, m_x.begin());
-  const bool ok = m_problem->evaluate(m_x, m_r, m_jac);
+  const ResidualBlocks* blocks = m_problem->blocks();
+  const bool ok = blocks == nullptr
+                      ? m_problem->evaluate(m_x, m_r, m_jac)
+                      : detail::evaluate_blocks_gradient(*blocks, m_x, m_r,
+                                                         m_grad);
   m_cached = ok ? Cached::jacobian : Cached::nothing;
   return ok;
 }
@@ -69,6 +76,10 @@ bool CountingEvaluator::gradient(std::span<const double> x,
   }
   if (!evaluate_jacobian(x)) {
     return false;
+  }
+  if (m_problem->blocks() != nullptr) {
+    std::ranges::copy(m_grad, gradient.begin());
+    return true;
   }
   const std::size_t n = m_x.size();
   std::ranges::fill(gradient, 0.0);

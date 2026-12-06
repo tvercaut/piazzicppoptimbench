@@ -152,6 +152,59 @@ bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
   return true;
 }
 
+bool evaluate_blocks_gradient(const ResidualBlocks& blocks,
+                              std::span<const double> x,
+                              std::span<double> residuals,
+                              std::span<double> gradient) {
+  const std::span<const ParameterBlockLayout> parameter_blocks =
+      blocks.parameter_blocks();
+  if (gradient.size() != x.size()) {
+    throw std::invalid_argument("residual blocks: wrong size of gradient");
+  }
+  std::ranges::fill(gradient, 0.0);
+  std::vector<const double*> parameters;
+  std::vector<double*> jacobians;
+  std::vector<std::vector<double>> block_jacobians;
+  std::size_t row = 0;
+  for (int b = 0; b < blocks.n_blocks(); ++b) {
+    const auto m = static_cast<std::size_t>(blocks.block_size(b));
+    const std::span<const int> indices = blocks.block_parameters(b);
+    parameters.clear();
+    jacobians.clear();
+    block_jacobians.resize(indices.size());
+    for (std::size_t k = 0; k < indices.size(); ++k) {
+      const ParameterBlockLayout& block =
+          parameter_blocks[static_cast<std::size_t>(indices[k])];
+      parameters.push_back(&x[static_cast<std::size_t>(block.offset)]);
+      block_jacobians[k].resize(m * static_cast<std::size_t>(block.size));
+      jacobians.push_back(block_jacobians[k].data());
+    }
+    if (row + m > residuals.size()) {
+      throw std::invalid_argument("residual blocks: too many residuals");
+    }
+    const std::span<double> r = residuals.subspan(row, m);
+    if (!blocks.evaluate(b, parameters, r, jacobians)) {
+      return false;
+    }
+    for (std::size_t k = 0; k < indices.size(); ++k) {
+      const ParameterBlockLayout& block =
+          parameter_blocks[static_cast<std::size_t>(indices[k])];
+      const auto size = static_cast<std::size_t>(block.size);
+      const auto offset = static_cast<std::size_t>(block.offset);
+      for (std::size_t i = 0; i < m; ++i) {
+        for (std::size_t j = 0; j < size; ++j) {
+          gradient[offset + j] += block_jacobians[k][(i * size) + j] * r[i];
+        }
+      }
+    }
+    row += m;
+  }
+  if (row != residuals.size()) {
+    throw std::invalid_argument("residual blocks: too few residuals");
+  }
+  return true;
+}
+
 }  // namespace detail
 
 }  // namespace piazzibench
