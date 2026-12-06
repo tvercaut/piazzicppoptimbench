@@ -30,7 +30,9 @@ V=$(./build/apps/piazzibench --version) && mkdir -p docs/benchmarks/$V
 ```
 
 The BAL run needs the BAL files (`cmake -P scripts/download_bal.cmake`) and
-takes far longer. Look at the pages before committing the reports:
+takes far longer. Its raw report is hundreds of megabytes because every row
+holds the start and final parameter vectors (`x0`, `x`), which the pages do
+not use: drop those two keys from each row of `runs` before archiving it. Look at the pages before committing the reports:
 
 ```bash
 python3 scripts/build_site.py --out _site
