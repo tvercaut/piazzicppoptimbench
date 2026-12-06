@@ -119,7 +119,7 @@ struct Gay {
   std::vector<double> lower;
   std::vector<double> upper;
   double optimal = 0.0;
-  std::map<int, double> by_m;
+  std::map<int, double> by_m{};
 };
 
 // Makes the LeastSquaresProblem: (name, m, x0, lower, upper).
@@ -131,7 +131,7 @@ using MakeProblem = std::function<std::shared_ptr<const LeastSquaresProblem>(
 struct Spec {
   int number = 0;
   std::string_view title;
-  Sizes defaults;  // the parameters, "m" or "n", and their defaults
+  Sizes defaults{};  // the parameters, "m" or "n", and their defaults
   // Throws std::invalid_argument for sizes the problem does not allow.
   std::function<void(std::string_view name, const Sizes&)> check =
       [](std::string_view, const Sizes&) {};
@@ -139,7 +139,7 @@ struct Spec {
   OfSizes<std::vector<double>> x0;   // the standard starting point
   MakeProblem residuals;             // from `residuals(...)` below
   OfSizes<Optimum> optimum = [](const Sizes&) { return Optimum{}; };
-  std::optional<Gay> gay;
+  std::optional<Gay> gay{};
 };
 
 // The residuals as a functor (usually a template lambda) of

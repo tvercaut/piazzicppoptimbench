@@ -1,3 +1,6 @@
-Checks: '-*,portability-*,-portability-avoid-pragma-once,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-exception-escape,readability-*,-readability-identifier-length,-readability-magic-numbers,-readability-function-cognitive-complexity,clang-analyzer-*,performance-*'
+# readability-redundant-member-init is off: GCC's -Wmissing-field-initializers
+# (-Wextra) warns about a member that a designated initialiser leaves out
+# unless it has a default member initialiser, even an empty one.
+Checks: '-*,portability-*,-portability-avoid-pragma-once,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-exception-escape,readability-*,-readability-identifier-length,-readability-magic-numbers,-readability-redundant-member-init,-readability-function-cognitive-complexity,clang-analyzer-*,performance-*'
 HeaderFilterRegex: 'include/piazzibench/.*'
 WarningsAsErrors: '*'

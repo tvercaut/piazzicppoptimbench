@@ -40,19 +40,19 @@ struct BenchmarkRun {
   std::string solver;
   std::size_t start = 0;  // index into BenchmarkProblem::starts
   SolverOptions options;
-  SolveReport report;  // empty when the run did not happen
+  SolveReport report{};  // empty when the run did not happen
   // Why the run ended, as in torch-piazzi: "converged" (the solver says
   // so), "max_iter" (out of iterations), "non_finite" (the final cost is
   // not finite), "unknown" (anything else, such as a solver that returned
   // no point), "unsupported" (the solver takes no bounds, or no residual
   // blocks, and the problem has some) or "exception" (the run threw;
   // `message` says why).
-  std::string status;
-  std::string message;
+  std::string status{};
+  std::string message{};
   // Correct digits of the final cost against the known optimum (see
   // BenchmarkProblem::log_relative_error), or against the best known cost
   // (best_known_digits), when both are known and finite.
-  std::optional<double> digits;
+  std::optional<double> digits{};
   bool solved = false;  // digits >= solved_digits
 };
 
@@ -105,11 +105,11 @@ struct BenchmarkSelection {
   std::vector<std::string> problems;
   // Names or patterns of solvers among those of this build; all of them
   // when empty.
-  std::vector<std::string> solvers;
+  std::vector<std::string> solvers{};
   // The starts to run (indices); the first three of each problem when
   // empty (x0, 10 x0 and 100 x0 for MGH).
-  std::vector<std::size_t> starts;
-  std::optional<int> max_iterations;  // overrides the settings' budget
+  std::vector<std::size_t> starts{};
+  std::optional<int> max_iterations{};  // overrides the settings' budget
   bool mgh_settings = false;          // mgh_settings(solver) for each solver
   bool bal_settings = false;          // bal_settings(solver) for each solver
 };
