@@ -99,9 +99,11 @@ void to_json(nlohmann::json& json, const BenchmarkRun& run) {
       {"n_fun_grad", 0},
       {"system_cost", run.system_cost},
       {"elapsed_time", report.wall_time_s},
-      {"x0", report.x0},
-      {"x", report.x},
   };
+  if (run.keep_x) {
+    json["x0"] = report.x0;
+    json["x"] = report.x;
+  }
 }
 
 BenchmarkRun run_benchmark(std::string_view name,
@@ -351,8 +353,17 @@ nlohmann::json run_benchmarks(
         if (selection.max_iterations) {
           options.max_iterations = *selection.max_iterations;
         }
-        report["runs"].push_back(
-            run_benchmark(name, problem, start, solver, options));
+        BenchmarkRun run = run_benchmark(name, problem, start, solver, options);
+        // BAL's vectors are dropped as soon as the run is scored (it has
+        // used them), not only from the row, so that a full run does not
+        // hold them all in memory.
+        run.keep_x = selection.keep_x.value_or(
+            !problem.name().starts_with("bal."));
+        if (!run.keep_x) {
+          run.report.x0 = {};
+          run.report.x = {};
+        }
+        report["runs"].push_back(std::move(run));
       }
     }
     if (checkpoint) {

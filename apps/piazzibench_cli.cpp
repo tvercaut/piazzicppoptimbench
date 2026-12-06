@@ -120,6 +120,11 @@ int main(int argc, char** argv) {
   run->add_flag("--bal-settings", selection.bal_settings,
                 "torch-piazzi's BAL settings: 100 iterations")
       ->excludes(mgh);
+  bool keep_x = false;
+  run->add_flag("--keep-x", keep_x,
+                "Keep the start and final parameters (x0, x) of BAL rows, "
+                "which the report leaves out by default: they make a full "
+                "BAL report hundreds of megabytes");
   run->add_option("-o,--out", report_path, "The JSON report")->required();
   run->add_option("--runner", runner,
                   "A label for the machine and build, such as "
@@ -152,6 +157,9 @@ int main(int argc, char** argv) {
 
   if (*run) {
     selection.max_iterations = max_iterations;
+    if (keep_x) {
+      selection.keep_x = true;
+    }
     nlohmann::json report;
     try {
       report = piazzibench::run_benchmarks(

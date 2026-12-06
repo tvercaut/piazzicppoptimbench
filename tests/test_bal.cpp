@@ -422,6 +422,59 @@ TEST_CASE("CountingEvaluator takes the gradient of a bundle adjustment") {
   }
 }
 
+TEST_CASE("a row leaves out x0 and x when asked, and has them otherwise") {
+  const auto problem = tiny_problem();
+  const std::vector<double> x0(problem->x0().begin(), problem->x0().end());
+  const piazzibench::BenchmarkProblem benchmark{
+      .problem = problem, .starts = {x0},
+  };
+  auto run = piazzibench::run_benchmark("bal.tiny", benchmark, 0, "ceres.lm",
+                                        {.max_iterations = 2});
+  nlohmann::json row = run;
+  CHECK(row.at("x0").size() == x0.size());
+  CHECK(row.at("x").size() == x0.size());
+  run.keep_x = false;
+  row = run;
+  CHECK_FALSE(row.contains("x0"));
+  CHECK_FALSE(row.contains("x"));
+  CHECK(row.contains("objective"));  // the rest of the row stays
+}
+
+TEST_CASE("a BAL report leaves out x0 and x unless kept (needs the files)") {
+  // Without it, the report of a full BAL run is hundreds of megabytes.
+  const piazzibench::BenchmarkSelection selection{
+      .problems = {"bal.ladybug_49", "mgh.pb4"},
+      .solvers = {"ceres.lm"},
+      .starts = {0},
+      .max_iterations = 1,
+  };
+  nlohmann::json report;
+  try {
+    report = piazzibench::run_benchmarks(selection);
+  } catch (const std::runtime_error& error) {
+    MESSAGE("BAL data not available: " << error.what());
+    return;
+  }
+  if (!report.at("failures").empty()) {
+    MESSAGE("BAL data not available: " << report.at("failures").dump());
+    return;
+  }
+  const auto& runs = report.at("runs");
+  REQUIRE(runs.size() == 2);
+  CHECK(runs[0].at("problem") == "bal.ladybug_49");
+  CHECK_FALSE(runs[0].contains("x0"));
+  CHECK_FALSE(runs[0].contains("x"));
+  CHECK(runs[0].at("objective").is_number());
+  // MGH rows keep them: they cost almost nothing there
+  CHECK(runs[1].at("x0").size() == 2);
+  CHECK(runs[1].at("x").size() == 2);
+
+  auto kept = selection;
+  kept.keep_x = true;
+  const auto with_x = piazzibench::run_benchmarks(kept);
+  CHECK(with_x.at("runs")[0].at("x").size() > 1000);
+}
+
 TEST_CASE("a Jacobian of a bundle adjustment costs 1 + 12 residuals") {
   // A residual block sees a pose (6 degrees of freedom on SE(3)), the
   // intrinsics (3) and a point (3): torch-piazzi's observation_tangent_size.
