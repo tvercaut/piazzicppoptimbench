@@ -60,6 +60,10 @@ struct BenchmarkRun {
   // (best_known_digits), when both are known and finite.
   std::optional<double> digits{};
   bool solved = false;  // digits >= solved_digits
+  // Whether the row holds the start and the point reached (x0 and x). A
+  // report that leaves them out (BAL's, see BenchmarkSelection::keep_x) has
+  // them cleared from `report` too.
+  bool keep_x = true;
 };
 
 // The JSON row of a run in a report (torch-piazzi's names where it has
@@ -68,7 +72,7 @@ struct BenchmarkRun {
 // report.js draws these reports: n_system (torch-piazzi's name for n_jac,
 // which is kept), n_fun_grad (always 0: every solver here gets residuals
 // and Jacobians, never a cost and its gradient), system_cost, parameters,
-// nvar and ncon (always 0).
+// nvar and ncon (always 0), and x0 and x unless `keep_x` is false.
 void to_json(nlohmann::json& json, const BenchmarkRun& run);
 
 // The cost of one evaluation of the residuals and their Jacobian, in
@@ -132,6 +136,12 @@ struct BenchmarkSelection {
   std::optional<int> max_iterations{};  // overrides the settings' budget
   bool mgh_settings = false;          // mgh_settings(solver) for each solver
   bool bal_settings = false;          // bal_settings(solver) for each solver
+  // Whether the rows hold the start and the point reached (x0 and x). By
+  // default they do, except for a BAL problem: its vectors have tens to
+  // hundreds of thousands of values, which makes the report of a full run
+  // hundreds of megabytes, and nothing reads them (the pages need only the
+  // cost and the counts).
+  std::optional<bool> keep_x{};
 };
 
 // Runs a selection and returns its report, as torch-piazzi's: schema
