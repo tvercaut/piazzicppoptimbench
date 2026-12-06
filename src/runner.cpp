@@ -355,17 +355,17 @@ nlohmann::json run_benchmarks(
         if (selection.max_iterations) {
           options.max_iterations = *selection.max_iterations;
         }
-        BenchmarkRun run = run_benchmark(name, problem, start, solver, options);
+        BenchmarkRun result =
+            run_benchmark(name, problem, start, solver, options);
         // The vectors of a large problem are dropped as soon as the run is
         // scored (it has used them), not only from the row, so that a full
         // run does not hold them all in memory.
-        run.keep_x =
-            selection.keep_x.value_or(!problem.large_parameters);
-        if (!run.keep_x) {
-          run.report.x0 = {};
-          run.report.x = {};
+        result.keep_x = selection.keep_x.value_or(!problem.large_parameters);
+        if (!result.keep_x) {
+          result.report.x0 = {};
+          result.report.x = {};
         }
-        report["runs"].push_back(std::move(run));
+        report["runs"].push_back(std::move(result));
       }
     }
     if (checkpoint) {
