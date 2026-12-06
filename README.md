@@ -2,8 +2,11 @@
 
 [![CMake](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/cmake.yml/badge.svg)](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/cmake.yml)
 [![lint](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/lint.yml/badge.svg)](https://github.com/tvercaut/piazzicppoptimbench/actions/workflows/lint.yml)
+[![Documentation](https://img.shields.io/badge/docs-website-blue)](https://tvercaut.github.io/piazzicppoptimbench/)
 
 Piazzi optimiser benchmarking for C++ libraries: the Moré-Garbow-Hillstrom (MGH) and bundle adjustment (BAL) benchmarks of [torch-piazzi](https://github.com/cai4cai/torch-piazzi), ported to C++ to run with [Ceres Solver](http://ceres-solver.org), [Ipopt](https://github.com/coin-or/Ipopt) and other optimisers, with the same problems, scoring and JSON run records.
+
+**📖 Documentation and benchmark reports: <https://tvercaut.github.io/piazzicppoptimbench/>**: which solver solves which problem, at what cost, with performance and data profiles ([details below](#benchmark-pages)).
 
 **Status:** early. The library has torch-piazzi's 35 Moré-Garbow-Hillstrom problems (`get_problem("mgh.pb12")`, with Gay's bounded variants) and its eight BAL bundle adjustment problems (`get_problem("bal.ladybug_49")`, on SE(3)), and `piazzibench run` runs them with Ceres' trust-region and line-search methods or Ipopt and writes a JSON report in torch-piazzi's format. A stored baseline for MGH is next (see the [roadmap](docs/roadmap.md)).
 
