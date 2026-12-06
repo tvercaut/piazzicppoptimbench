@@ -97,6 +97,7 @@ class Chart {
   // The number of Ipopt's variables.
   [[nodiscard]] int size() const { return m_size; }
   [[nodiscard]] bool is_identity() const { return m_blocks.empty(); }
+  [[nodiscard]] std::span<const double> x0() const { return m_x0; }
 
   // The parameters x for the variables delta.
   void to_ambient(std::span<const double> delta, std::span<double> x) const {
@@ -173,8 +174,7 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
                    std::span<const double> x0)
       : m_evaluator(problem),
         m_chart(problem, x0),
-        m_x0(x0.begin(), x0.end()),
-        m_x(x0.size()),
+        m_point(x0.size()),
         m_gradient(x0.size()) {}
 
   [[nodiscard]] const CountingEvaluator& evaluator() const {
@@ -209,7 +209,7 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
     std::ranges::transform(problem().upper(), x_u, [](double u) {
       return std::isfinite(u) ? u : no_bound;
     });
-    return size == m_x0.size();
+    return size == m_chart.x0().size();
   }
 
   bool get_starting_point(Index n, bool init_x, Number* x, bool init_z,
@@ -219,7 +219,7 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
       return false;
     }
     if (m_chart.is_identity()) {
-      std::ranges::copy(m_x0, x);
+      std::ranges::copy(m_chart.x0(), x);
     } else {
       std::fill_n(x, n, 0.0);  // the chart's origin is the starting point
     }
@@ -294,8 +294,7 @@ class LeastSquaresTnlp final : public Ipopt::TNLP {
 
   CountingEvaluator m_evaluator;
   Chart m_chart;
-  std::vector<double> m_x0;
-  std::vector<double> m_point = std::vector<double>(m_x0.size());
+  std::vector<double> m_point;
   std::vector<double> m_x;
   std::vector<double> m_gradient;
   double m_final_cost = 0.0;

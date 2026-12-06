@@ -319,6 +319,56 @@ TEST_CASE("solvers without residual blocks refuse a bundle adjustment") {
   CHECK_FALSE(piazzibench::supports_blocks("ceres.bfgs"));
   CHECK_THROWS_AS((void)piazzibench::solve(*problem, "ceres.bfgs"),
                   std::invalid_argument);
+  // the benchmark runner reports it, rather than running or throwing
+  const std::vector<double> x0(problem->x0().begin(), problem->x0().end());
+  const piazzibench::BenchmarkProblem benchmark{
+      .problem = problem, .starts = {x0},
+  };
+  const auto run =
+      piazzibench::run_benchmark("bal.tiny", benchmark, 0, "ceres.bfgs", {});
+  CHECK(run.status == "unsupported");
+}
+
+namespace {
+
+// A problem with residual blocks and bounds, which no solver takes together.
+class BoundedBlocks final : public piazzibench::LeastSquaresProblem {
+ public:
+  explicit BoundedBlocks(const piazzibench::LeastSquaresProblem& problem)
+      : LeastSquaresProblem(
+            "bounded", problem.n_residuals(),
+            std::vector<double>(problem.x0().begin(), problem.x0().end()),
+            std::vector<double>(problem.x0().size(), -1e9),
+            std::vector<double>(problem.x0().size(), 1e9)),
+        m_problem(&problem) {}
+
+  [[nodiscard]] const piazzibench::ResidualBlocks* blocks() const override {
+    return m_problem->blocks();
+  }
+
+ private:
+  [[nodiscard]] bool do_evaluate(std::span<const double> x,
+                                 std::span<double> residuals,
+                                 std::span<double> jacobian) const override {
+    return m_problem->evaluate(x, residuals, jacobian);
+  }
+
+  const piazzibench::LeastSquaresProblem* m_problem;
+};
+
+}  // namespace
+
+TEST_CASE("Ipopt takes no bounds on a problem with residual blocks") {
+  if (!std::ranges::contains(piazzibench::available_solvers(),
+                             "ipopt.lbfgs")) {
+    return;
+  }
+  const auto tiny = tiny_problem();  // outlives the problem that views it
+  const BoundedBlocks problem(*tiny);
+  const auto report = piazzibench::solve(problem, "ipopt.lbfgs");
+  CHECK_FALSE(report.converged);
+  CHECK(report.message.find("no bounds") != std::string::npos);
+  CHECK_FALSE(report.final_cost.has_value());
 }
 
 TEST_CASE("Ipopt solves a bundle adjustment in a chart around the start") {

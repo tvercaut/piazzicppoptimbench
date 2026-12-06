@@ -39,6 +39,14 @@
   "ceres.ncg|bal.ladybug_73|1": {"lre": 0.1, "converged": false, "evals": 124},
   "ceres.ncg|bal.trafalgar_21|1": {"lre": 0.0, "converged": true, "evals": 21},
   "ceres.ncg|bal.trafalgar_50|1": {"lre": 0.0, "converged": true, "evals": 4},
-  "ceres.ncg|bal.venice_52|1": {"lre": 0.0, "converged": true, "evals": 4}
+  "ceres.ncg|bal.venice_52|1": {"lre": 0.0, "converged": true, "evals": 4},
+  "ipopt.lbfgs|bal.dubrovnik_16|1": {"lre": 0.0, "converged": false, "evals": 434},
+  "ipopt.lbfgs|bal.dubrovnik_88|1": {"lre": 0.0, "converged": false, "evals": 767},
+  "ipopt.lbfgs|bal.ladybug_138|1": {"lre": 0.2, "converged": false, "evals": 624},
+  "ipopt.lbfgs|bal.ladybug_49|1": {"lre": 0.0, "converged": false, "evals": 434},
+  "ipopt.lbfgs|bal.ladybug_73|1": {"lre": 0.5, "converged": false, "evals": 436},
+  "ipopt.lbfgs|bal.trafalgar_21|1": {"lre": 0.0, "converged": false, "evals": 564},
+  "ipopt.lbfgs|bal.trafalgar_50|1": {"lre": 0.0, "converged": false, "evals": 500},
+  "ipopt.lbfgs|bal.venice_52|1": {"lre": 0.0, "converged": false, "evals": 482}
  }
 }
