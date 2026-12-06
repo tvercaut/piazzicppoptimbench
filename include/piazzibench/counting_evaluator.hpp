@@ -19,6 +19,11 @@ namespace piazzibench {
 // it is needed (one n_fun and one n_jac, since the residuals were computed
 // first), or the Jacobian alone if it was asked for first (one n_jac). A
 // failed evaluation is counted too, since the solver paid for it.
+//
+// A problem with residual blocks has no dense Jacobian here (it would not fit
+// in memory for a bundle adjustment): `evaluate_jacobian` then computes the
+// residuals and the gradient J^T r block by block, `gradient` returns it
+// (with respect to the ambient coordinates) and `jacobian()` is empty.
 class CountingEvaluator {
  public:
   explicit CountingEvaluator(const LeastSquaresProblem& problem);
@@ -31,7 +36,8 @@ class CountingEvaluator {
   // evaluated there. On success, `residuals()` holds them.
   [[nodiscard]] bool evaluate_residuals(std::span<const double> x);
   // Residuals and Jacobian at x (counted as n_jac unless cached). On
-  // success, `residuals()` and `jacobian()` (row-major) hold them.
+  // success, `residuals()` and `jacobian()` (row-major) hold them; see above
+  // for a problem with residual blocks.
   [[nodiscard]] bool evaluate_jacobian(std::span<const double> x);
 
   [[nodiscard]] std::span<const double> residuals() const { return m_r; }
@@ -56,6 +62,7 @@ class CountingEvaluator {
   std::vector<double> m_x;
   std::vector<double> m_r;
   std::vector<double> m_jac;
+  std::vector<double> m_grad;  // J^T r, for a problem with residual blocks
   Cached m_cached = Cached::nothing;
   int m_n_fun = 0;
   int m_n_jac = 0;

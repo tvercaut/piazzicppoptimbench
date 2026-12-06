@@ -62,9 +62,9 @@ constexpr std::array solvers{
     SolverEntry{"ceres.bfgs", &ceres<M::bfgs>, false, false, ""},
     SolverEntry{"ceres.ncg", &ceres<M::nonlinear_cg>, false, true, ""},
 #if PIAZZIBENCH_HAS_IPOPT
-    SolverEntry{"ipopt.lbfgs", &ipopt_lbfgs, true, false, with_ipopt},
+    SolverEntry{"ipopt.lbfgs", &ipopt_lbfgs, true, true, with_ipopt},
 #else
-    SolverEntry{"ipopt.lbfgs", nullptr, true, false, with_ipopt},
+    SolverEntry{"ipopt.lbfgs", nullptr, true, true, with_ipopt},
 #endif
 };
 

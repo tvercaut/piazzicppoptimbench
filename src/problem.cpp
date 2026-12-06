@@ -100,12 +100,19 @@ bool LeastSquaresProblem::evaluate(std::span<const double> x,
 
 namespace detail {
 
-bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
-                     std::span<double> residuals, std::span<double> jacobian) {
+namespace {
+
+// Evaluates every block of `blocks` at x into `residuals`, with the Jacobians
+// when `with_jacobians`, and calls accumulate(row, m, r, indices, jacobians)
+// for each: the block's first row in the residual vector, its m residuals,
+// the indices of its parameter blocks and their row-major m x size
+// Jacobians (unset without them). False if a block cannot be evaluated.
+template <typename Accumulate>
+bool for_each_block(const ResidualBlocks& blocks, std::span<const double> x,
+                    std::span<double> residuals, bool with_jacobians,
+                    Accumulate&& accumulate) {
   const std::span<const ParameterBlockLayout> parameter_blocks =
       blocks.parameter_blocks();
-  const std::size_t n = x.size();
-  std::ranges::fill(jacobian, 0.0);
   std::vector<const double*> parameters;
   std::vector<double*> jacobians;
   std::vector<std::vector<double>> block_jacobians;
@@ -126,23 +133,14 @@ bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
     if (row + m > residuals.size()) {
       throw std::invalid_argument("residual blocks: too many residuals");
     }
-    if (!blocks.evaluate(b, parameters, residuals.subspan(row, m),
-                         jacobian.empty() ? std::span<double* const>()
-                                          : std::span(jacobians))) {
+    const std::span<double> r = residuals.subspan(row, m);
+    if (!blocks.evaluate(b, parameters, r,
+                         with_jacobians ? std::span<double* const>(jacobians)
+                                        : std::span<double* const>())) {
       return false;
     }
-    for (std::size_t k = 0; k < indices.size() && !jacobian.empty(); ++k) {
-      const ParameterBlockLayout& block =
-          parameter_blocks[static_cast<std::size_t>(indices[k])];
-      const auto size = static_cast<std::size_t>(block.size);
-      const auto offset = static_cast<std::size_t>(block.offset);
-      for (std::size_t i = 0; i < m; ++i) {
-        for (std::size_t j = 0; j < size; ++j) {
-          // += : a block may see the same parameter block twice
-          jacobian[((row + i) * n) + offset + j] +=
-              block_jacobians[k][(i * size) + j];
-        }
-      }
+    if (with_jacobians) {
+      accumulate(row, m, r, indices, block_jacobians);
     }
     row += m;
   }
@@ -150,6 +148,65 @@ bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
     throw std::invalid_argument("residual blocks: too few residuals");
   }
   return true;
+}
+
+}  // namespace
+
+bool evaluate_blocks(const ResidualBlocks& blocks, std::span<const double> x,
+                     std::span<double> residuals, std::span<double> jacobian) {
+  const std::span<const ParameterBlockLayout> parameter_blocks =
+      blocks.parameter_blocks();
+  const std::size_t n = x.size();
+  std::ranges::fill(jacobian, 0.0);
+  return for_each_block(
+      blocks, x, residuals, !jacobian.empty(),
+      [&](std::size_t row, std::size_t m, std::span<double> /*r*/,
+          std::span<const int> indices,
+          const std::vector<std::vector<double>>& block_jacobians) {
+        for (std::size_t k = 0; k < indices.size(); ++k) {
+          const ParameterBlockLayout& block =
+              parameter_blocks[static_cast<std::size_t>(indices[k])];
+          const auto size = static_cast<std::size_t>(block.size);
+          const auto offset = static_cast<std::size_t>(block.offset);
+          for (std::size_t i = 0; i < m; ++i) {
+            for (std::size_t j = 0; j < size; ++j) {
+              // += : a block may see the same parameter block twice
+              jacobian[((row + i) * n) + offset + j] +=
+                  block_jacobians[k][(i * size) + j];
+            }
+          }
+        }
+      });
+}
+
+bool evaluate_blocks_gradient(const ResidualBlocks& blocks,
+                              std::span<const double> x,
+                              std::span<double> residuals,
+                              std::span<double> gradient) {
+  const std::span<const ParameterBlockLayout> parameter_blocks =
+      blocks.parameter_blocks();
+  if (gradient.size() != x.size()) {
+    throw std::invalid_argument("residual blocks: wrong size of gradient");
+  }
+  std::ranges::fill(gradient, 0.0);
+  return for_each_block(
+      blocks, x, residuals, true,
+      [&](std::size_t /*row*/, std::size_t m, std::span<double> r,
+          std::span<const int> indices,
+          const std::vector<std::vector<double>>& block_jacobians) {
+        for (std::size_t k = 0; k < indices.size(); ++k) {
+          const ParameterBlockLayout& block =
+              parameter_blocks[static_cast<std::size_t>(indices[k])];
+          const auto size = static_cast<std::size_t>(block.size);
+          const auto offset = static_cast<std::size_t>(block.offset);
+          for (std::size_t i = 0; i < m; ++i) {
+            for (std::size_t j = 0; j < size; ++j) {
+              gradient[offset + j] +=
+                  block_jacobians[k][(i * size) + j] * r[i];
+            }
+          }
+        }
+      });
 }
 
 }  // namespace detail

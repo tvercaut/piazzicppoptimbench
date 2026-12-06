@@ -40,9 +40,9 @@ struct SolverOptions {
 
 // Whether the named solver takes a problem with residual blocks (and
 // manifolds), such as a bundle adjustment: Ceres' methods do, except BFGS
-// (its dense inverse Hessian would not fit in memory), and Ipopt does not
-// (it would need the dense Jacobian). Throws std::invalid_argument for an
-// unknown solver.
+// (its dense inverse Hessian would not fit in memory). Ipopt does, in a
+// chart fixed at the starting point, but takes no bounds with them. Throws
+// std::invalid_argument for an unknown solver.
 [[nodiscard]] bool supports_blocks(std::string_view solver);
 
 // Minimise `problem` with the named solver, from `x0`, or from the

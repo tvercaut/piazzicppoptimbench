@@ -1,4 +1,5 @@
 // Non-regression test on Bundle Adjustment in the Large, for Ceres' solvers
+// and Ipopt
 // (slow: built and registered only with -DPIAZZIBENCH_SLOW_TESTS=ON, then
 // run with `ctest -L '^slow$'`, or `ctest -L very_slow` for the large
 // problems: `-L slow`, a regular expression, runs both),
@@ -30,6 +31,7 @@
 #include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/benchmark.hpp"
 #include "piazzibench/runner.hpp"
+#include "piazzibench/solver.hpp"
 
 namespace {
 
@@ -67,8 +69,11 @@ void check_problem(std::string_view name) {
     if (key.substr(first + 1, second - first - 1) != name) {
       continue;
     }
-    ++runs;
     const std::string solver = key.substr(0, first);
+    if (!std::ranges::contains(piazzibench::available_solvers(), solver)) {
+      continue;  // a solver this build lacks (Ipopt)
+    }
+    ++runs;
     const auto start = std::stoul(key.substr(second + 1)) - 1;
     const auto run = piazzibench::run_benchmark(
         name, problem, start, solver, piazzibench::bal_settings(solver));
