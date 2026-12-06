@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 
 #include "piazzibench/benchmark.hpp"
+#include "piazzibench/problem.hpp"
 #include "piazzibench/report.hpp"
 #include "piazzibench/solver.hpp"
 
@@ -40,6 +41,11 @@ struct BenchmarkRun {
   std::string solver;
   std::size_t start = 0;  // index into BenchmarkProblem::starts
   SolverOptions options;
+  ProblemParameters parameters{};  // those the problem was built with
+  int nvar = 0;                    // its degrees of freedom (tangent size)
+  // The cost of one Jacobian evaluation in value-only evaluations (see
+  // system_cost); empty when the run was unsupported, as in torch-piazzi.
+  std::optional<double> system_cost{};
   SolveReport report{};  // empty when the run did not happen
   // Why the run ended, as in torch-piazzi: "converged" (the solver says
   // so), "max_iter" (out of iterations), "non_finite" (the final cost is
@@ -57,8 +63,22 @@ struct BenchmarkRun {
 };
 
 // The JSON row of a run in a report (torch-piazzi's names where it has
-// them: objective, iter, elapsed_time).
+// them: objective, iter, elapsed_time). The row also has the fields that
+// torch-piazzi's report renderer requires (its _report.py), so that its
+// report.js draws these reports: n_system (torch-piazzi's name for n_jac,
+// which is kept), n_fun_grad (always 0: every solver here gets residuals
+// and Jacobians, never a cost and its gradient), system_cost, parameters,
+// nvar and ncon (always 0).
 void to_json(nlohmann::json& json, const BenchmarkRun& run);
+
+// The cost of one evaluation of the residuals and their Jacobian, in
+// evaluations of the residuals alone: the weight w of n_system in the
+// weighted measure n_fun + 2 n_fun_grad + w n_system of torch-piazzi's
+// report (its _runner.system_cost). 1 + n for a dense problem, whose Jets
+// carry n derivatives (n the tangent size), and 1 + k for a problem with
+// residual blocks, k the most degrees of freedom that one block sees (12 for
+// a bundle adjustment: a pose, the intrinsics and a point).
+[[nodiscard]] double system_cost(const LeastSquaresProblem& problem);
 
 // Runs `solver` on `problem` (asked for as `name`) from `starts[start]`,
 // and scores it. Never throws for what the run does: a solver that throws

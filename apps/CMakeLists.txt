@@ -20,10 +20,25 @@ if(BUILD_TESTING)
   # with Ceres' MGH settings: LM solves all six.
   add_test(NAME cli.run
            COMMAND piazzibench_cli run -p mgh.pb4 -p mgh.pb3:bounded
-                   -s ceres.lm --mgh-settings
+                   -s ceres.lm --mgh-settings --runner ctest
                    -o ${CMAKE_CURRENT_BINARY_DIR}/cli_run.json)
   set_tests_properties(cli.run PROPERTIES
-    PASS_REGULAR_EXPRESSION "solved 6 of 6 runs")
+    PASS_REGULAR_EXPRESSION "solved 6 of 6 runs"
+    FIXTURES_SETUP cli_run_report)
+  # The benchmark pages draw that report with torch-piazzi's report.js:
+  # scripts/build_site.py refuses a report that lacks what report.js needs.
+  # Python is only needed for this check, and the pages' CI job.
+  find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.run.site
+             COMMAND Python3::Interpreter
+                     ${PROJECT_SOURCE_DIR}/scripts/build_site.py
+                     --reports ${CMAKE_CURRENT_BINARY_DIR}/cli_run.json
+                     --out ${CMAKE_CURRENT_BINARY_DIR}/site)
+    set_tests_properties(cli.run.site PROPERTIES
+      FIXTURES_REQUIRED cli_run_report
+      PASS_REGULAR_EXPRESSION "1 report\\(s\\) in")
+  endif()
   # Ceres' nonlinear CG warns through glog at each restart, thousands of
   # lines on the MGH problems: the adapter keeps glog quiet unless verbose.
   # Only with glog: Ceres' miniglog (Conan's build has no glog target)

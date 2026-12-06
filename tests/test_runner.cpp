@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <limits>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -10,6 +12,7 @@
 
 #include "piazzibench_doctest.hpp"  // NOLINT(build/include_subdir)
 #include "piazzibench/benchmark.hpp"
+#include "piazzibench/problem.hpp"
 #include "piazzibench/runner.hpp"
 #include "piazzibench/solver.hpp"
 
@@ -17,6 +20,54 @@ namespace {
 
 using piazzibench::get_problem;
 using piazzibench::run_benchmark;
+
+// One residual over one block of 12 values that claims to be on SE(3),
+// which has 16: its tangent size cannot be computed.
+class MisSizedBlocks final : public piazzibench::ResidualBlocks {
+ public:
+  [[nodiscard]] std::span<const piazzibench::ParameterBlockLayout>
+  parameter_blocks() const override {
+    return m_layout;
+  }
+  [[nodiscard]] int n_blocks() const override { return 1; }
+  [[nodiscard]] int block_size(int /*block*/) const override { return 1; }
+  [[nodiscard]] std::span<const int> block_parameters(
+      int /*block*/) const override {
+    return m_parameters;
+  }
+  [[nodiscard]] bool evaluate(
+      int /*block*/, std::span<const double* const> /*parameters*/,
+      std::span<double> residuals,
+      std::span<double* const> /*jacobians*/) const override {
+    residuals[0] = 0.0;
+    return true;
+  }
+
+ private:
+  std::vector<piazzibench::ParameterBlockLayout> m_layout{
+      {.offset = 0, .size = 12, .manifold = piazzibench::Manifold::se3_left},
+  };
+  std::vector<int> m_parameters{0};
+};
+
+class MisSizedProblem final : public piazzibench::LeastSquaresProblem {
+ public:
+  MisSizedProblem()
+      : LeastSquaresProblem("test.mis_sized", 1, std::vector<double>(12)) {}
+  [[nodiscard]] const piazzibench::ResidualBlocks* blocks() const override {
+    return &m_blocks;
+  }
+
+ private:
+  [[nodiscard]] bool do_evaluate(
+      std::span<const double> /*x*/, std::span<double> residuals,
+      std::span<double> /*jacobian*/) const override {
+    residuals[0] = 0.0;
+    return true;
+  }
+
+  MisSizedBlocks m_blocks;
+};
 
 }  // namespace
 
@@ -74,6 +125,36 @@ TEST_CASE("a run is scored against the known optimum") {
   CHECK(row.at("iter") == run.report.iterations);
   CHECK(row.at("n_jac") == run.report.n_jac);
   CHECK(row.at("solved") == true);
+  // what torch-piazzi's report renderer requires of a row
+  CHECK(row.at("parameters") == nlohmann::json::object());
+  CHECK(row.at("nvar") == 2);
+  CHECK(row.at("ncon") == 0);
+  CHECK(row.at("n_system") == run.report.n_jac);
+  CHECK(row.at("n_fun_grad") == 0);
+  CHECK(row.at("system_cost") == 3.0);  // 1 + n
+}
+
+TEST_CASE("a Jacobian costs 1 + n residual evaluations on a dense problem") {
+  CHECK(piazzibench::system_cost(*get_problem("mgh.pb4").problem) == 3.0);
+  const auto rosen = get_problem("scipy.rosen", {{"n", 10}});
+  CHECK(piazzibench::system_cost(*rosen.problem) == 11.0);
+  const nlohmann::json row =
+      run_benchmark("scipy.rosen", rosen, 0, "ceres.lm", {});
+  CHECK(row.at("parameters") == nlohmann::json{{"n", 10}});
+  CHECK(row.at("nvar") == 10);
+}
+
+TEST_CASE("a problem whose size cannot be computed is a failed run") {
+  const auto problem = std::make_shared<const MisSizedProblem>();
+  const piazzibench::BenchmarkProblem benchmark{
+      .problem = problem, .starts = {std::vector<double>(12)},
+  };
+  // run_benchmark records the failure rather than throwing it
+  const auto run =
+      run_benchmark("test.mis_sized", benchmark, 0, "ceres.lm", {});
+  CHECK(run.status == "exception");
+  CHECK(run.message == "an SE(3) block has 16 values, not 12");
+  CHECK_FALSE(run.solved);
 }
 
 TEST_CASE("a run out of iterations is max_iter, and not solved") {
@@ -93,6 +174,7 @@ TEST_CASE("a solver that takes no bounds is unsupported on a bounded one") {
   CHECK(run.status == "unsupported");
   CHECK(run.message == "solver does not support bounds");
   CHECK(run.report.n_fun + run.report.n_jac == 0);
+  CHECK_FALSE(run.system_cost);  // null in the row, as in torch-piazzi
   CHECK_FALSE(run.report.final_cost);
   CHECK_FALSE(run.digits);
   CHECK_FALSE(run.solved);
